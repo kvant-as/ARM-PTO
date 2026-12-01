@@ -1,27 +1,67 @@
 {% extends "base.html" %}
-{% block title %}{{ employee.name }}{% endblock %}
+{% block title %}Карточка сотрудника{% endblock %}
 {% block content %}
 <div class="card shadow-sm mx-auto" style="max-width: 640px;">
-    <div class="card-header">Карточка сотрудника №{{ employee.id }}</div>
-    <div class="card-body">
-        <dl class="row mb-0">
-            <dt class="col-sm-4">Имя</dt><dd class="col-sm-8">{{ employee.name }}</dd>
-            <dt class="col-sm-4">Должность</dt><dd class="col-sm-8">{{ employee.position }}</dd>
-            <dt class="col-sm-4">E-mail</dt><dd class="col-sm-8">{{ employee.email }}</dd>
-            <dt class="col-sm-4">Телефон</dt><dd class="col-sm-8">{{ employee.phone or '—' }}</dd>
-            <dt class="col-sm-4">Зарплата</dt><dd class="col-sm-8">{{ employee.salary }}</dd>
-            <dt class="col-sm-4">Дата приёма</dt>
-            <dd class="col-sm-8">{{ employee.hired_date.strftime('%d.%m.%Y') if employee.hired_date else '—' }}</dd>
-            <dt class="col-sm-4">Примечание</dt><dd class="col-sm-8">{{ employee.note or '—' }}</dd>
-        </dl>
+    <div class="card-header">Карточка сотрудника №{{ emp_id }}</div>
+    <div class="card-body" id="employee-card">
+        <p class="text-center text-muted py-4 mb-0">Загрузка…</p>
     </div>
     <div class="card-footer d-flex gap-2">
-        <a class="btn btn-secondary" href="{{ url_for('edit_employee', emp_id=employee.id) }}">Редактировать</a>
-        <form method="post" action="{{ url_for('delete_employee', emp_id=employee.id) }}"
-              onsubmit="return confirm('Удалить запись?');">
-            <button class="btn btn-danger">Удалить</button>
-        </form>
+        <a class="btn btn-secondary" id="btn-edit" href="#">Редактировать</a>
+        <button class="btn btn-danger" id="btn-delete">Удалить</button>
         <a class="btn btn-outline-primary ms-auto" href="{{ url_for('index') }}">К списку</a>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const empId = {{ emp_id }};
+
+function fmtDate(iso) {
+    if (!iso) return '—';
+    const [y, m, d] = iso.split('-');
+    return `${d}.${m}.${y}`;
+}
+
+async function loadCard() {
+    try {
+        await loadDepartments();
+        const e = await api(`/api/employees/${empId}`);
+        document.getElementById('employee-card').innerHTML = `
+            <dl class="row mb-0">
+                <dt class="col-sm-4">Имя</dt><dd class="col-sm-8">${esc(e.name)}</dd>
+                <dt class="col-sm-4">Должность</dt><dd class="col-sm-8">${esc(e.position)}</dd>
+                <dt class="col-sm-4">E-mail</dt><dd class="col-sm-8">${esc(e.email)}</dd>
+                <dt class="col-sm-4">Телефон</dt><dd class="col-sm-8">${esc(e.phone) || '—'}</dd>
+                <dt class="col-sm-4">Зарплата</dt><dd class="col-sm-8">${esc(e.salary)}</dd>
+                <dt class="col-sm-4">Отдел</dt><dd class="col-sm-8">${esc(e.department_name)}</dd>
+                <dt class="col-sm-4">Дата приёма</dt><dd class="col-sm-8">${fmtDate(e.hired_date)}</dd>
+                <dt class="col-sm-4">Примечание</dt><dd class="col-sm-8">${esc(e.note) || '—'}</dd>
+            </dl>`;
+    } catch (err) {
+        showErrors(err.errors || [err.message]);
+        document.getElementById('employee-card').innerHTML =
+            '<p class="text-center text-danger mb-0">Запись не найдена.</p>';
+    }
+}
+
+document.getElementById('btn-edit').addEventListener('click', (ev) => {
+    ev.preventDefault();
+    // Переход на страницу списка с автооткрытием формы редактирования
+    window.location.href = '/?edit=' + empId;
+});
+
+document.getElementById('btn-delete').addEventListener('click', async () => {
+    if (!confirm('Удалить запись?')) return;
+    try {
+        await api(`/api/employees/${empId}`, { method: 'DELETE' });
+        window.location.href = '/';
+    } catch (err) {
+        showErrors(err.errors || [err.message]);
+    }
+});
+
+loadCard();
+</script>
 {% endblock %}

@@ -1,50 +1,338 @@
 {% extends "base.html" %}
 {% block title %}Список сотрудников{% endblock %}
 {% block content %}
-<div class="card shadow-sm">
-    <div class="card-header d-flex justify-content-between align-items-center">
-        <span>Список сотрудников ({{ employees|length }})</span>
-        <form class="d-flex" method="get">
-            <input class="form-control form-control-sm me-2" type="search"
-                   name="q" placeholder="Поиск..." value="{{ search }}">
-            <button class="btn btn-sm btn-outline-secondary">Найти</button>
-        </form>
+
+<!-- ================== Таблица сотрудников ================== -->
+<div class="card shadow-sm mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span>Список сотрудников (<span id="emp-count">…</span>)</span>
+        <div class="d-flex flex-wrap gap-1">
+            <button id="btn-add" class="btn btn-sm btn-primary">+ Добавить запись</button>
+            <input id="search" class="form-control form-control-sm" type="search"
+                   placeholder="Поиск...">
+            <button id="btn-search" class="btn btn-sm btn-outline-secondary">Найти</button>
+            <button id="btn-reset" class="btn btn-sm btn-outline-secondary">Сброс</button>
+        </div>
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
                 <tr>
                     <th>#</th><th>Имя</th><th>Должность</th>
-                    <th>E-mail</th><th>Зарплата</th><th>Действия</th>
+                    <th>E-mail</th><th>Отдел</th><th>Зарплата</th><th>Действия</th>
                 </tr>
             </thead>
-            <tbody>
-            {% for e in employees %}
-                <tr>
-                    <td>{{ e.id }}</td>
-                    <td><a href="{{ url_for('view_employee', emp_id=e.id) }}">{{ e.name }}</a></td>
-                    <td>{{ e.position }}</td>
-                    <td>{{ e.email }}</td>
-                    <td>{{ e.salary }}</td>
-                    <td class="text-nowrap">
-                        <a class="btn btn-sm btn-outline-primary"
-                           href="{{ url_for('view_employee', emp_id=e.id) }}">Просмотр</a>
-                        <a class="btn btn-sm btn-outline-secondary"
-                           href="{{ url_for('edit_employee', emp_id=e.id) }}">Редактировать</a>
-                        <form class="d-inline" method="post"
-                              action="{{ url_for('delete_employee', emp_id=e.id) }}"
-                              onsubmit="return confirm('Удалить запись «{{ e.name }}»?');">
-                            <button class="btn btn-sm btn-outline-danger">Удалить</button>
-                        </form>
-                    </td>
-                </tr>
-            {% else %}
-                <tr><td colspan="6" class="text-center text-muted py-4">
-                    Записей нет. <a href="{{ url_for('add_employee') }}">Добавьте первую</a>.
-                </td></tr>
-            {% endfor %}
+            <tbody id="employees-body">
+                <tr><td colspan="7" class="text-center text-muted py-4">Загрузка…</td></tr>
             </tbody>
         </table>
     </div>
 </div>
+
+<!-- ================== Таблица отделов (вторая, связанная) ================== -->
+<div class="card shadow-sm" id="departments">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Отделы (<span id="dep-count">…</span>) — справочник для выпадающего списка</span>
+        <button id="btn-dep-add" class="btn btn-sm btn-primary">+ Добавить отдел</button>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>#</th><th>Название</th><th>Описание</th>
+                    <th>Сотрудников</th><th>Действия</th>
+                </tr>
+            </thead>
+            <tbody id="departments-body">
+                <tr><td colspan="5" class="text-center text-muted py-4">Загрузка…</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ================== Модальная форма сотрудника ================== -->
+<div class="modal fade" id="employeeModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="employee-form" novalidate>
+                <div class="modal-header">
+                    <h5 class="modal-title" id="employee-modal-title">Новая запись</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" name="id">
+                    <div class="mb-3">
+                        <label class="form-label">Имя *</label>
+                        <input class="form-control" name="name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Должность *</label>
+                        <input class="form-control" name="position" required>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">E-mail *</label>
+                            <input class="form-control" type="email" name="email" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Телефон</label>
+                            <input class="form-control" name="phone">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Зарплата</label>
+                            <input class="form-control" type="number" step="0.01" min="0" name="salary">
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Дата приёма</label>
+                            <input class="form-control" type="date" name="hired_date">
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <!-- Отдел выбирается из второй таблицы (departments) -->
+                            <label class="form-label">Отдел</label>
+                            <select class="form-select" name="department_id" id="dept-select"></select>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Примечание</label>
+                        <textarea class="form-control" name="note" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+                    <button type="submit" class="btn btn-primary">Сохранить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ================== Модальная форма отдела ================== -->
+<div class="modal fade" id="departmentModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="department-form" novalidate>
+                <div class="modal-header">
+                    <h5 class="modal-title" id="department-modal-title">Новый отдел</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" name="id">
+                    <div class="mb-3">
+                        <label class="form-label">Название *</label>
+                        <input class="form-control" name="name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Описание</label>
+                        <textarea class="form-control" name="description" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+                    <button type="submit" class="btn btn-primary">Сохранить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const empModal = new bootstrap.Modal(document.getElementById('employeeModal'));
+const depModal = new bootstrap.Modal(document.getElementById('departmentModal'));
+const empForm = document.getElementById('employee-form');
+const depForm = document.getElementById('department-form');
+
+/* ---------------- Сотрудники ---------------- */
+async function loadEmployees() {
+    const q = document.getElementById('search').value.trim();
+    const body = document.getElementById('employees-body');
+    try {
+        const employees = await api('/api/employees' + (q ? '?q=' + encodeURIComponent(q) : ''));
+        document.getElementById('emp-count').textContent = employees.length;
+        if (!employees.length) {
+            body.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">
+                Записей нет.</td></tr>`;
+            return;
+        }
+        body.innerHTML = employees.map(e => `
+            <tr>
+                <td>${e.id}</td>
+                <td><a href="/employee/${e.id}">${esc(e.name)}</a></td>
+                <td>${esc(e.position)}</td>
+                <td>${esc(e.email)}</td>
+                <td>${esc(e.department_name)}</td>
+                <td>${esc(e.salary)}</td>
+                <td class="text-nowrap">
+                    <a class="btn btn-sm btn-outline-primary" href="/employee/${e.id}">Просмотр</a>
+                    <button class="btn btn-sm btn-outline-secondary" data-edit="${e.id}">Редактировать</button>
+                    <button class="btn btn-sm btn-outline-danger" data-del="${e.id}" data-name="${esc(e.name)}">Удалить</button>
+                </td>
+            </tr>`).join('');
+    } catch (err) {
+        showErrors(err.errors || [err.message]);
+    }
+}
+
+function openEmployeeForm(emp) {
+    empForm.reset();
+    empForm.elements.id.value = emp ? emp.id : '';
+    document.getElementById('employee-modal-title').textContent =
+        emp ? `Редактирование: ${emp.name}` : 'Новая запись';
+    empForm.elements['department_id'].innerHTML = departmentOptions(emp ? emp.department_id : '');
+    if (emp) {
+        empForm.elements.name.value = emp.name;
+        empForm.elements.position.value = emp.position;
+        empForm.elements.email.value = emp.email;
+        empForm.elements.phone.value = emp.phone;
+        empForm.elements.salary.value = emp.salary;
+        empForm.elements.hired_date.value = emp.hired_date;
+        empForm.elements.note.value = emp.note;
+    }
+    empModal.show();
+}
+
+empForm.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const id = empForm.elements.id.value;
+    try {
+        if (id) {
+            await api(`/api/employees/${id}`, { method: 'PUT', body: new FormData(empForm) });
+            showAlert('Изменения сохранены.', 'success');
+        } else {
+            await api('/api/employees', { method: 'POST', body: new FormData(empForm) });
+            showAlert('Сотрудник добавлен.', 'success');
+        }
+        empModal.hide();
+        loadEmployees();
+    } catch (err) {
+        showErrors(err.errors || [err.message]);
+    }
+});
+
+document.getElementById('employees-body').addEventListener('click', async (ev) => {
+    const editId = ev.target.dataset.edit;
+    const delId = ev.target.dataset.del;
+    if (editId) {
+        try {
+            const emp = await api(`/api/employees/${editId}`);
+            openEmployeeForm(emp);
+        } catch (err) { showErrors(err.errors || [err.message]); }
+    } else if (delId) {
+        if (!confirm(`Удалить запись «${ev.target.dataset.name}»?`)) return;
+        try {
+            await api(`/api/employees/${delId}`, { method: 'DELETE' });
+            showAlert('Запись удалена.', 'warning');
+            loadEmployees();
+        } catch (err) { showErrors(err.errors || [err.message]); }
+    }
+});
+
+/* ---------------- Отделы ---------------- */
+async function loadDepartmentsAndRefresh() {
+    try {
+        await loadDepartments();   // обновляет кэш для выпадающих списков
+        const body = document.getElementById('departments-body');
+        document.getElementById('dep-count').textContent = departmentsCache.length;
+        if (!departmentsCache.length) {
+            body.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-4">
+                Отделов нет. Добавьте первый.</td></tr>`;
+            return;
+        }
+        body.innerHTML = departmentsCache.map(d => `
+            <tr>
+                <td>${d.id}</td>
+                <td>${esc(d.name)}</td>
+                <td>${esc(d.description) || '—'}</td>
+                <td>${d.employees_count}</td>
+                <td class="text-nowrap">
+                    <button class="btn btn-sm btn-outline-secondary" data-dep-edit="${d.id}">Редактировать</button>
+                    <button class="btn btn-sm btn-outline-danger" data-dep-del="${d.id}" data-name="${esc(d.name)}">Удалить</button>
+                </td>
+            </tr>`).join('');
+    } catch (err) {
+        showErrors(err.errors || [err.message]);
+    }
+}
+
+function openDepartmentForm(dep) {
+    depForm.reset();
+    depForm.elements.id.value = dep ? dep.id : '';
+    document.getElementById('department-modal-title').textContent =
+        dep ? `Редактирование отдела: ${dep.name}` : 'Новый отдел';
+    if (dep) {
+        depForm.elements.name.value = dep.name;
+        depForm.elements.description.value = dep.description;
+    }
+    depModal.show();
+}
+
+document.getElementById('btn-dep-add').addEventListener('click', () => openDepartmentForm(null));
+
+depForm.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const id = depForm.elements.id.value;
+    try {
+        if (id) {
+            await api(`/api/departments/${id}`, { method: 'PUT', body: new FormData(depForm) });
+            showAlert('Отдел обновлён.', 'success');
+        } else {
+            await api('/api/departments', { method: 'POST', body: new FormData(depForm) });
+            showAlert('Отдел добавлен.', 'success');
+        }
+        depModal.hide();
+        await loadDepartmentsAndRefresh();
+        loadEmployees();  // чтобы колонка «Отдел» обновилась при переименовании
+    } catch (err) {
+        showErrors(err.errors || [err.message]);
+    }
+});
+
+document.getElementById('departments-body').addEventListener('click', async (ev) => {
+    const editId = ev.target.dataset.depEdit;
+    const delId = ev.target.dataset.depDel;
+    if (editId) {
+        const dep = departmentsCache.find(d => String(d.id) === editId);
+        if (dep) openDepartmentForm(dep);
+    } else if (delId) {
+        if (!confirm(`Удалить отдел «${ev.target.dataset.name}»? Сотрудники этого отдела будут отвязаны.`)) return;
+        try {
+            await api(`/api/departments/${delId}`, { method: 'DELETE' });
+            showAlert('Отдел удалён.', 'warning');
+            await loadDepartmentsAndRefresh();
+            loadEmployees();
+        } catch (err) { showErrors(err.errors || [err.message]); }
+    }
+});
+
+/* ---------------- Поиск ---------------- */
+document.getElementById('btn-search').addEventListener('click', loadEmployees);
+document.getElementById('search').addEventListener('input', loadEmployees);
+document.getElementById('btn-reset').addEventListener('click', () => {
+    document.getElementById('search').value = '';
+    loadEmployees();
+});
+
+/* ---------------- Добавление сотрудника ---------------- */
+document.getElementById('btn-add').addEventListener('click', () => openEmployeeForm(null));
+
+/* ---------------- Инициализация ---------------- */
+(async function init() {
+    try {
+        await loadDepartmentsAndRefresh();
+        await loadEmployees();
+        // Автооткрытие формы редактирования, если пришли из карточки (/?edit=N)
+        const editParam = new URLSearchParams(window.location.search).get('edit');
+        if (editParam) {
+            const emp = await api(`/api/employees/${editParam}`);
+            openEmployeeForm(emp);
+        }
+    } catch (err) {
+        showErrors(err.errors || [err.message]);
+    }
+})();
+</script>
 {% endblock %}
