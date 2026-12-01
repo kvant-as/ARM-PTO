@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ employee.name }}{% endblock %}
+{% block content %}
+<div class="card shadow-sm mx-auto" style="max-width: 640px;">
+    <div class="card-header">Карточка сотрудника №{{ employee.id }}</div>
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-4">Имя</dt><dd class="col-sm-8">{{ employee.name }}</dd>
+            <dt class="col-sm-4">Должность</dt><dd class="col-sm-8">{{ employee.position }}</dd>
+            <dt class="col-sm-4">E-mail</dt><dd class="col-sm-8">{{ employee.email }}</dd>
+            <dt class="col-sm-4">Телефон</dt><dd class="col-sm-8">{{ employee.phone or '—' }}</dd>
+            <dt class="col-sm-4">Зарплата</dt><dd class="col-sm-8">{{ employee.salary }}</dd>
+            <dt class="col-sm-4">Дата приёма</dt>
+            <dd class="col-sm-8">{{ employee.hired_date.strftime('%d.%m.%Y') if employee.hired_date else '—' }}</dd>
+            <dt class="col-sm-4">Примечание</dt><dd class="col-sm-8">{{ employee.note or '—' }}</dd>
+        </dl>
+    </div>
+    <div class="card-footer d-flex gap-2">
+        <a class="btn btn-secondary" href="{{ url_for('edit_employee', emp_id=employee.id) }}">Редактировать</a>
+        <form method="post" action="{{ url_for('delete_employee', emp_id=employee.id) }}"
+              onsubmit="return confirm('Удалить запись?');">
+            <button class="btn btn-danger">Удалить</button>
+        </form>
+        <a class="btn btn-outline-primary ms-auto" href="{{ url_for('index') }}">К списку</a>
+    </div>
+</div>
+{% endblock %}

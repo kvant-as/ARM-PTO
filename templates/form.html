@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Добавление' if not employee else 'Редактирование' }}{% endblock %}
+{% block content %}
+<div class="card shadow-sm mx-auto" style="max-width: 640px;">
+    <div class="card-header">
+        {% if employee %}Редактирование: {{ employee.name}}{% else %}Новая запись{% endif %}
+    </div>
+    <div class="card-body">
+        <form method="post">
+            {% set f = form if form else (employee if employee else none) %}
+            <div class="mb-3">
+                <label class="form-label">Имя *</label>
+                <input class="form-control" name="name" required
+                       value="{{ f.name if f else '' }}">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Должность *</label>
+                <input class="form-control" name="position" required
+                       value="{{ f.position if f else '' }}">
+            </div>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">E-mail *</label>
+                    <input class="form-control" type="email" name="email" required
+                           value="{{ f.email if f else '' }}">
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Телефон</label>
+                    <input class="form-control" name="phone"
+                           value="{{ f.phone if f else '' }}">
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Зарплата</label>
+                    <input class="form-control" type="number" step="0.01" min="0"
+                           name="salary" value="{{ f.salary if f else '' }}">
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Дата приёма на работу</label>
+                    <input class="form-control" type="date" name="hired_date"
+                           value="{{ f.hired_date.strftime('%Y-%m-%d') if f and f.hired_date else '' }}">
+                </div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Примечание</label>
+                <textarea class="form-control" name="note" rows="3">{{ f.note if f else '' }}</textarea>
+            </div>
+            <button class="btn btn-primary" type="submit">Сохранить</button>
+            <a class="btn btn-outline-secondary" href="{{ url_for('index') }}">Отмена</a>
+        </form>
+    </div>
+</div>
+{% endblock %}
