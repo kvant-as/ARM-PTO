@@ -17,7 +17,7 @@ app.secret_key = os.environ.get("SECRET_KEY", "dev-secret-key")
 # --- Настройка подключения к PostgreSQL -------------------------------
 # Можно переопределить через переменную окружения DATABASE_URL, например:
 # export DATABASE_URL="postgresql://user:pass@host:5432/dbname"
-DEFAULT_DB = "postgresql://postgres:postgres@localhost:5432/flask_crud"
+DEFAULT_DB = "postgresql://test_admin:1234@localhost:5432/Test_Database"
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
     "DATABASE_URL", DEFAULT_DB
 )
