@@ -85,7 +85,9 @@ class Employee(db.Model):
     hired_date = db.Column(db.Date, nullable=True)
     note = db.Column(db.Text, default="")
     department_id = db.Column(
-        db.Integer, db.ForeignKey("departments.id"), nullable=True
+        db.Integer,
+        db.ForeignKey("departments.id", ondelete="CASCADE"),
+        nullable=True,
     )
 
     def to_dict(self):
