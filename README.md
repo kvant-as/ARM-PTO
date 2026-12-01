@@ -19,14 +19,24 @@
 
 ## Установка и запуск
 
-1. `pip install -r requirements.txt`
-2. Настройте подключение (по умолчанию
+1. Установите и запустите PostgreSQL (например, через Docker):
+   ```bash
+   docker run -d --name pg -e POSTGRES_USER=test_admin \
+     -e POSTGRES_PASSWORD=1234 -e POSTGRES_DB=Test_Database -p 5432:5432 postgres:16
+   ```
+2. `pip install -r requirements.txt` (драйвер — psycopg 3)
+3. Настройте подключение (по умолчанию
    `postgresql://test_admin:1234@localhost:5432/Test_Database`):
    ```bash
    export DATABASE_URL="postgresql://user:password@host:5432/dbname"
    ```
-3. `python app.py` — таблицы `employees` и `departments` создаются автоматически.
-4. Откройте **http://127.0.0.1:5000**
+4. `python app.py` — таблицы `employees` и `departments` создаются в PostgreSQL
+   автоматически (`db.create_all()`). Если база недоступна, приложение не падает,
+   а отвечает понятной ошибкой 503.
+5. Откройте **http://127.0.0.1:5000**
+
+> SQL генерируется для диалекта PostgreSQL: `SERIAL`--id, `NUMERIC(12,2)`,
+> `UNIQUE`/`FOREIGN KEY`-ограничения; поиск использует нативный `ILIKE`.
 
 ## Модель данных
 

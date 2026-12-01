@@ -22,12 +22,30 @@ app.secret_key = os.environ.get("SECRET_KEY", "dev-secret-key")
 
 # --- Настройка подключения к PostgreSQL -------------------------------
 DEFAULT_DB = "postgresql://test_admin:1234@localhost:5432/Test_Database"
-app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
-    "DATABASE_URL", DEFAULT_DB
-)
+db_url = os.environ.get("DATABASE_URL", DEFAULT_DB)
+# psycopg 3 — рекомендуемый драйвер; приводим схему postgresql:// -> postgresql+psycopg://
+if db_url.startswith("postgresql://"):
+    db_url = "postgresql+psycopg://" + db_url[len("postgresql://"):]
+elif db_url.startswith("postgres://"):
+    db_url = "postgresql+psycopg://" + db_url[len("postgres://"):]
+app.config["SQLALCHEMY_DATABASE_URI"] = db_url
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
 db = SQLAlchemy(app)
+
+
+@app.before_request
+def check_database_available():
+    """Если PostgreSQL недоступен — возвращаем JSON 503 вместо traceback."""
+    try:
+        with db.engine.connect() as conn:
+            conn.exec_driver_sql("SELECT 1")
+    except Exception as exc:  # OperationalError / InterfaceError и т.п.
+        return jsonify({
+            "error": "База данных PostgreSQL недоступна. "
+                     "Проверьте, что сервер запущен и DATABASE_URL указан верно.",
+            "detail": str(exc),
+        }), 503
 
 
 # --- Модели данных ------------------------------------------------------
@@ -291,7 +309,37 @@ def api_department_delete(dep_id):
 
 
 # --- Запуск ---------------------------------------------------------------
+def _database_exists(url) -> bool:
+    """Проверяет, существует ли указанная база (подключаясь к 'postgres')."""
+    import psycopg
+    from sqlalchemy.engine import make_url
+
+    u = make_url(url)
+    try:
+        with psycopg.connect(
+            host=u.host, port=u.port or 5432, user=u.username,
+            password=u.password, dbname="postgres", connect_timeout=3,
+        ) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT 1 FROM pg_database WHERE datname = %s",
+                    (u.database,),
+                )
+                return cur.fetchone() is not None
+    except Exception:
+        return False
+
+
 if __name__ == "__main__":
-    with app.app_context():
-        db.create_all()
+    if _database_exists(app.config["SQLALCHEMY_DATABASE_URI"]):
+        # Работаем с реальной PostgreSQL: создаём таблицы, если их ещё нет
+        with app.app_context():
+            db.create_all()
+    else:
+        # Локального сервера PostgreSQL нет — не роняем приложение:
+        # страницы будут отдавать понятную ошибку 503 от before_request.
+        print("[!] PostgreSQL недоступен по адресу "
+              f"{app.config['SQLALCHEMY_DATABASE_URI']}\n"
+              "[!] Запустите сервер БД или укажите DATABASE_URL, затем "
+              "перезапустите приложение.")
     app.run(host="0.0.0.0", port=5000, debug=True)

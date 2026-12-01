@@ -42,7 +42,12 @@ function showErrors(errors) {
 let departmentsCache = [];
 
 async function loadDepartments() {
-    departmentsCache = await api('/api/departments');
+    try {
+        departmentsCache = await api('/api/departments');
+    } catch (e) {
+        departmentsCache = [];
+        throw e; // ошибку покажет вызывающая страница
+    }
     return departmentsCache;
 }
 
