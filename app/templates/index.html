@@ -22,17 +22,17 @@
             {% for e in employees %}
                 <tr>
                     <td>{{ e.id }}</td>
-                    <td><a href="{{ url_for('view_employee', emp_id=e.id) }}">{{ e.name }}</a></td>
+                    <td><a href="{{ url_for('main.view_employee', emp_id=e.id) }}">{{ e.name }}</a></td>
                     <td>{{ e.position }}</td>
                     <td>{{ e.email }}</td>
                     <td>{{ e.salary }}</td>
                     <td class="text-nowrap">
                         <a class="btn btn-sm btn-outline-primary"
-                           href="{{ url_for('view_employee', emp_id=e.id) }}">Просмотр</a>
+                           href="{{ url_for('main.view_employee', emp_id=e.id) }}">Просмотр</a>
                         <a class="btn btn-sm btn-outline-secondary"
-                           href="{{ url_for('edit_employee', emp_id=e.id) }}">Редактировать</a>
+                           href="{{ url_for('main.edit_employee', emp_id=e.id) }}">Редактировать</a>
                         <form class="d-inline" method="post"
-                              action="{{ url_for('delete_employee', emp_id=e.id) }}"
+                              action="{{ url_for('main.delete_employee', emp_id=e.id) }}"
                               onsubmit="return confirm('Удалить запись «{{ e.name }}»?');">
                             <button class="btn btn-sm btn-outline-danger">Удалить</button>
                         </form>
@@ -40,7 +40,7 @@
                 </tr>
             {% else %}
                 <tr><td colspan="6" class="text-center text-muted py-4">
-                    Записей нет. <a href="{{ url_for('add_employee') }}">Добавьте первую</a>.
+                    Записей нет. <a href="{{ url_for('main.add_employee') }}">Добавьте первую</a>.
                 </td></tr>
             {% endfor %}
             </tbody>
