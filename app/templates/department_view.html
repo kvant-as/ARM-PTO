@@ -1,0 +1,34 @@
+{% from '_components.html' import heading, back_link, delete_button %}
+{{ back_link(url_for('main.departments'), 'Отделы') }}
+{{ heading(department.name, '', url_for('main.edit_department', department_id=department.id), 'Редактировать') }}
+{% if department.description %}<p class="panel description note">{{ department.description }}</p>{% endif %}
+<section class="panel" aria-labelledby="members-title">
+    <div class="panel-toolbar">
+        <div class="list-title">
+            <h2 id="members-title">Сотрудники отдела</h2>
+            <span class="count">{{ employees|length }}</span>
+        </div>
+        {{ delete_button(url_for('main.delete_department', department_id=department.id), 'Удалить отдел «' ~ department.name ~ '»? Его сотрудники останутся без отдела.') }}
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th scope="col">Имя</th><th scope="col">Должность</th><th scope="col">E-mail</th></tr></thead>
+            <tbody>
+            {% for employee in employees %}
+                <tr>
+                    <th scope="row">
+                        <a class="record-link" href="{{ url_for('main.view_employee', emp_id=employee.id) }}" data-ajax>
+                            <span class="avatar" aria-hidden="true">{{ employee.name[:1]|upper }}</span>
+                            {{ employee.name }}
+                        </a>
+                    </th>
+                    <td>{{ employee.position }}</td>
+                    <td>{{ employee.email }}</td>
+                </tr>
+            {% else %}
+                <tr><td class="empty" colspan="3">В этом отделе пока нет сотрудников.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>

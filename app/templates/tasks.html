@@ -1,0 +1,29 @@
+{% from '_components.html' import heading %}
+{{ heading('Задачи') }}
+<section class="panel" aria-labelledby="task-list-title">
+    <div class="panel-toolbar">
+        <div class="list-title">
+            <h2 id="task-list-title">Все задачи</h2>
+            <span class="count">{{ tasks|length }}</span>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th scope="col">Название</th><th scope="col">Тип</th><th scope="col">Статус</th><th scope="col">Дата создания</th></tr>
+            </thead>
+            <tbody>
+            {% for task in tasks %}
+                <tr>
+                    <th scope="row">{{ task.title }}</th>
+                    <td>{{ task.task_type.name if task.task_type else 'Без типа' }}</td>
+                    <td><span class="{{ 'pill' if task.done else 'count' }}">{{ 'Выполнена' if task.done else 'Открыта' }}</span></td>
+                    <td class="numeric">{{ task.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
+                </tr>
+            {% else %}
+                <tr><td class="empty" colspan="4">Задач пока нет.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>

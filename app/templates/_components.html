@@ -1,0 +1,32 @@
+{% macro heading(title, description='', action_url='', action_label='') %}
+<header class="page-heading">
+    <div>
+        <h1 tabindex="-1">{{ title }}</h1>
+        {% if description %}<p>{{ description }}</p>{% endif %}
+    </div>
+    {% if action_url %}
+        <a class="button button--primary" href="{{ action_url }}" data-ajax>
+            {{ action_label }}
+        </a>
+    {% endif %}
+</header>
+{% endmacro %}
+
+{% macro back_link(url, label) %}
+<a class="back-link" href="{{ url }}" data-ajax><span aria-hidden="true">←</span> {{ label }}</a>
+{% endmacro %}
+
+{% macro errors_notice(errors) %}
+{% if errors %}
+    <div class="notice notice--error" role="alert" tabindex="-1">
+        <ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+    </div>
+{% endif %}
+{% endmacro %}
+
+{% macro delete_button(url, confirmation) %}
+<form method="post" action="{{ url }}" data-ajax data-confirm="{{ confirmation }}"
+      onsubmit="return window.fetch || confirm(this.dataset.confirm)">
+    <button class="button button--danger" type="submit">Удалить</button>
+</form>
+{% endmacro %}

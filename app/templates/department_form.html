@@ -1,0 +1,22 @@
+{% from '_components.html' import heading, back_link, errors_notice %}
+{{ back_link(url_for('main.departments'), 'Отделы') }}
+{{ heading(title) }}
+<div class="panel editor">
+    {{ errors_notice(errors) }}
+    <form method="post" action="{{ request.path }}" data-ajax>
+        <div class="fields">
+            <label class="field-wide">
+                Название отдела <span class="required">*</span>
+                <input name="name" required maxlength="120" value="{{ name }}">
+            </label>
+            <label class="field-wide">
+                Описание
+                <textarea name="description" rows="3">{{ description }}</textarea>
+            </label>
+        </div>
+        <div class="form-actions">
+            <button class="button button--primary" type="submit">Сохранить</button>
+            <a class="button" href="{{ url_for('main.departments') }}" data-ajax>Отмена</a>
+        </div>
+    </form>
+</div>

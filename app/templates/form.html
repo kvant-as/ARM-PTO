@@ -1,54 +1,61 @@
-{% extends "base.html" %}
-{% block title %}{{ 'Добавление' if not employee else 'Редактирование' }}{% endblock %}
-{% block content %}
-<div class="card shadow-sm mx-auto" style="max-width: 640px;">
-    <div class="card-header">
-        {% if employee %}Редактирование: {{ employee.name}}{% else %}Новая запись{% endif %}
-    </div>
-    <div class="card-body">
-        <form method="post">
-            {% set f = form if form else (employee if employee else none) %}
-            <div class="mb-3">
-                <label class="form-label">Имя *</label>
-                <input class="form-control" name="name" required
-                       value="{{ f.name if f else '' }}">
+{% from '_components.html' import heading, back_link, errors_notice %}
+{% set cancel_url = url_for('main.view_employee', emp_id=employee.id) if employee else url_for('main.index') %}
+{% set selection = form.get('department_id', employee.department_id|string if employee and employee.department_id else '') %}
+{{ back_link(url_for('main.index'), 'Сотрудники') }}
+{{ heading(title) }}
+<div class="panel editor">
+    {{ errors_notice(errors) }}
+    <form method="post" action="{{ request.path }}" data-ajax>
+        <div class="fields">
+            <label>
+                Имя <span class="required">*</span>
+                <input name="name" required maxlength="120" value="{{ form.get('name', employee.name if employee else '') }}">
+            </label>
+            <label>
+                Должность <span class="required">*</span>
+                <input name="position" required maxlength="120" value="{{ form.get('position', employee.position if employee else '') }}">
+            </label>
+            <div class="field-wide department-field">
+                <label for="department-select">Отдел</label>
+                <select class="department-select" name="department_id" id="department-select">
+                    <option value="" {% if not selection %}selected{% endif %}>Без отдела</option>
+                    {% for department in departments %}
+                        <option value="{{ department.id }}" {% if selection == department.id|string %}selected{% endif %}>{{ department.name }}</option>
+                    {% endfor %}
+                    <option value="new" {% if selection == 'new' %}selected{% endif %}>+ Добавить новый отдел</option>
+                </select>
+                <label class="inline-department">
+                    Название нового отдела <span class="required">*</span>
+                    <input name="new_department_name" maxlength="120" value="{{ form.get('new_department_name', '') }}"
+                           aria-describedby="new-department-help">
+                    <span class="field-hint" id="new-department-help">Отдел будет создан при сохранении сотрудника.</span>
+                </label>
             </div>
-            <div class="mb-3">
-                <label class="form-label">Должность *</label>
-                <input class="form-control" name="position" required
-                       value="{{ f.position if f else '' }}">
-            </div>
-            <div class="row">
-                <div class="col-md-6 mb-3">
-                    <label class="form-label">E-mail *</label>
-                    <input class="form-control" type="email" name="email" required
-                           value="{{ f.email if f else '' }}">
-                </div>
-                <div class="col-md-6 mb-3">
-                    <label class="form-label">Телефон</label>
-                    <input class="form-control" name="phone"
-                           value="{{ f.phone if f else '' }}">
-                </div>
-            </div>
-            <div class="row">
-                <div class="col-md-6 mb-3">
-                    <label class="form-label">Зарплата</label>
-                    <input class="form-control" type="number" step="0.01" min="0"
-                           name="salary" value="{{ f.salary if f else '' }}">
-                </div>
-                <div class="col-md-6 mb-3">
-                    <label class="form-label">Дата приёма на работу</label>
-                    <input class="form-control" type="date" name="hired_date"
-                           value="{{ f.hired_date.strftime('%Y-%m-%d') if f and f.hired_date else '' }}">
-                </div>
-            </div>
-            <div class="mb-3">
-                <label class="form-label">Примечание</label>
-                <textarea class="form-control" name="note" rows="3">{{ f.note if f else '' }}</textarea>
-            </div>
-            <button class="btn btn-primary" type="submit">Сохранить</button>
-            <a class="btn btn-outline-secondary" href="{{ url_for('main.index') }}">Отмена</a>
-        </form>
-    </div>
+            <label>
+                E-mail <span class="required">*</span>
+                <input type="email" name="email" required maxlength="120" value="{{ form.get('email', employee.email if employee else '') }}">
+            </label>
+            <label>
+                Телефон
+                <input type="tel" name="phone" maxlength="50" value="{{ form.get('phone', employee.phone or '' if employee else '') }}">
+            </label>
+            <label>
+                Зарплата
+                <input type="number" step="0.01" min="0" max="9999999999.99" name="salary"
+                       value="{{ form.get('salary', employee.salary if employee and employee.salary is not none else '') }}">
+            </label>
+            <label>
+                Дата приёма на работу
+                <input type="date" name="hired_date" value="{{ form.get('hired_date', employee.hired_date or '' if employee else '') }}">
+            </label>
+            <label class="field-wide">
+                Примечание
+                <textarea name="note" rows="3">{{ form.get('note', employee.note or '' if employee else '') }}</textarea>
+            </label>
+        </div>
+        <div class="form-actions">
+            <button class="button button--primary" type="submit">Сохранить</button>
+            <a class="button" href="{{ cancel_url }}" data-ajax>Отмена</a>
+        </div>
+    </form>
 </div>
-{% endblock %}

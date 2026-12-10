@@ -1,30 +1,38 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-app-name="Кадровый учёт">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Сотрудники{% endblock %}</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ title }} · Кадровый учёт</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">
+    <script defer src="{{ url_for('static', filename='workspace.js') }}"></script>
 </head>
-<body class="bg-light">
-<nav class="navbar navbar-dark bg-primary mb-4">
-    <div class="container">
-        <a class="navbar-brand" href="{{ url_for('main.index') }}">📋 CRUD на Flask + PostgreSQL</a>
-        <a class="btn btn-light" href="{{ url_for('main.add_employee') }}">+ Добавить запись</a>
+<body>
+    <div class="shell">
+        <aside class="sidebar">
+            <a class="brand" href="{{ url_for('main.index') }}" data-ajax>
+                <span class="brand-mark" aria-hidden="true">К</span>
+                <span>Кадровый учёт</span>
+            </a>
+            <nav class="tabs" aria-label="Таблицы базы данных">
+                {% for key, label, endpoint in [
+                    ('employees', 'Сотрудники', 'main.index'),
+                    ('departments', 'Отделы', 'main.departments'),
+                    ('tasks', 'Задачи', 'main.tasks'),
+                    ('task_types', 'Типы задач', 'main.task_types')
+                ] %}
+                    <a href="{{ url_for(endpoint) }}" data-ajax data-tab="{{ key }}"
+                       {% if section == key %}aria-current="true"{% endif %}>
+                        <span class="tab-icon tab-icon--{{ key }}" aria-hidden="true"></span>
+                        {{ label }}
+                    </a>
+                {% endfor %}
+            </nav>
+        </aside>
+        <div class="main">
+            <div class="connection-message" id="connection-message" role="alert" hidden></div>
+            {% include 'workspace.html' %}
+        </div>
     </div>
-</nav>
-<div class="container pb-5">
-    {% with messages = get_flashed_messages(with_categories=true) %}
-        {% for category, message in messages %}
-            <div class="alert alert-{{ category }} alert-dismissible fade show">
-                {{ message }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            </div>
-        {% endfor %}
-    {% endwith %}
-
-    {% block content %}{% endblock %}
-</div>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

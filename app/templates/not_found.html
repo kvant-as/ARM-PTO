@@ -1,0 +1,7 @@
+{% from '_components.html' import heading, back_link %}
+{{ heading('Страница не найдена', 'Возможно, запись уже удалена.') }}
+{% if section == 'departments' %}
+    {{ back_link(url_for('main.departments'), 'К списку отделов') }}
+{% else %}
+    {{ back_link(url_for('main.index'), 'К списку сотрудников') }}
+{% endif %}

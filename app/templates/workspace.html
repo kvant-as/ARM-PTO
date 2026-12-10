@@ -1,0 +1,6 @@
+<main id="workspace" data-section="{{ section }}" data-title="{{ title }}">
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+        <p class="notice notice--{{ category }}" role="status">{{ message }}</p>
+    {% endfor %}
+    {% include template %}
+</main>

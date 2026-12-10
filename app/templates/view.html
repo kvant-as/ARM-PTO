@@ -1,27 +1,27 @@
-{% extends "base.html" %}
-{% block title %}{{ employee.name }}{% endblock %}
-{% block content %}
-<div class="card shadow-sm mx-auto" style="max-width: 640px;">
-    <div class="card-header">Карточка сотрудника №{{ employee.id }}</div>
-    <div class="card-body">
-        <dl class="row mb-0">
-            <dt class="col-sm-4">Имя</dt><dd class="col-sm-8">{{ employee.name }}</dd>
-            <dt class="col-sm-4">Должность</dt><dd class="col-sm-8">{{ employee.position }}</dd>
-            <dt class="col-sm-4">E-mail</dt><dd class="col-sm-8">{{ employee.email }}</dd>
-            <dt class="col-sm-4">Телефон</dt><dd class="col-sm-8">{{ employee.phone or '—' }}</dd>
-            <dt class="col-sm-4">Зарплата</dt><dd class="col-sm-8">{{ employee.salary }}</dd>
-            <dt class="col-sm-4">Дата приёма</dt>
-            <dd class="col-sm-8">{{ employee.hired_date.strftime('%d.%m.%Y') if employee.hired_date else '—' }}</dd>
-            <dt class="col-sm-4">Примечание</dt><dd class="col-sm-8">{{ employee.note or '—' }}</dd>
-        </dl>
+{% from '_components.html' import heading, back_link, delete_button %}
+{{ back_link(url_for('main.index'), 'Сотрудники') }}
+{{ heading(employee.name, employee.position) }}
+<section class="panel editor" aria-label="Данные сотрудника">
+    <dl class="details">
+        <div>
+            <dt>Отдел</dt>
+            <dd>
+                {% if employee.department %}
+                    <a class="pill" href="{{ url_for('main.view_department', department_id=employee.department_id) }}" data-ajax>{{ employee.department.name }}</a>
+                {% else %}Без отдела{% endif %}
+            </dd>
+        </div>
+        <div><dt>E-mail</dt><dd>{{ employee.email }}</dd></div>
+        <div><dt>Телефон</dt><dd>{{ employee.phone or '—' }}</dd></div>
+        <div><dt>Зарплата</dt><dd>{{ employee.salary if employee.salary is not none else '—' }}</dd></div>
+        <div>
+            <dt>Дата приёма на работу</dt>
+            <dd>{{ employee.hired_date.strftime('%d.%m.%Y') if employee.hired_date else '—' }}</dd>
+        </div>
+        <div class="field-wide"><dt>Примечание</dt><dd class="note">{{ employee.note or '—' }}</dd></div>
+    </dl>
+    <div class="form-actions">
+        <a class="button button--primary" href="{{ url_for('main.edit_employee', emp_id=employee.id) }}" data-ajax>Редактировать</a>
+        {{ delete_button(url_for('main.delete_employee', emp_id=employee.id), 'Удалить сотрудника «' ~ employee.name ~ '»?') }}
     </div>
-    <div class="card-footer d-flex gap-2">
-        <a class="btn btn-secondary" href="{{ url_for('main.edit_employee', emp_id=employee.id) }}">Редактировать</a>
-        <form method="post" action="{{ url_for('main.delete_employee', emp_id=employee.id) }}"
-              onsubmit="return confirm('Удалить запись?');">
-            <button class="btn btn-danger">Удалить</button>
-        </form>
-        <a class="btn btn-outline-primary ms-auto" href="{{ url_for('main.index') }}">К списку</a>
-    </div>
-</div>
-{% endblock %}
+</section>

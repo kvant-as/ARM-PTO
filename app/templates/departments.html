@@ -1,0 +1,34 @@
+{% from '_components.html' import heading, delete_button %}
+{{ heading('Отделы', 'Подразделения и их сотрудники', url_for('main.add_department'), 'Добавить отдел') }}
+<section class="panel" aria-labelledby="department-list-title">
+    <div class="panel-toolbar">
+        <div class="list-title">
+            <h2 id="department-list-title">Все отделы</h2>
+            <span class="count">{{ departments|length }}</span>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th scope="col">Название</th><th scope="col">Сотрудники</th><th scope="col">Действия</th></tr></thead>
+            <tbody>
+            {% for department, employee_count in departments %}
+                <tr>
+                    <th scope="row">
+                        <a class="record-link" href="{{ url_for('main.view_department', department_id=department.id) }}" data-ajax>
+                            <span class="avatar avatar--department" aria-hidden="true">{{ department.name[:1]|upper }}</span>
+                            {{ department.name }}
+                        </a>
+                    </th>
+                    <td><span class="count">{{ employee_count }}</span></td>
+                    <td><div class="actions">
+                        <a class="button" href="{{ url_for('main.edit_department', department_id=department.id) }}" data-ajax>Изменить</a>
+                        {{ delete_button(url_for('main.delete_department', department_id=department.id), 'Удалить отдел «' ~ department.name ~ '»? Его сотрудники останутся без отдела.') }}
+                    </div></td>
+                </tr>
+            {% else %}
+                <tr><td class="empty" colspan="3">Отделов пока нет.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
