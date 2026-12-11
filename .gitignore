@@ -1,0 +1,30 @@
+# Виртуальное окружение
+.venv/
+venv/
+
+# Переменные окружения
+.env
+.env.*
+!.env.example
+
+# Кеш Python
+__pycache__/
+*.py[cod]
+
+# Flask
+instance/
+
+# Среды разработки
+.vscode/
+.idea/
+
+# Логи
+*.log
+
+# Тестирование
+.pytest_cache/
+.coverage
+
+# Системные файлы
+Thumbs.db
+.DS_Store

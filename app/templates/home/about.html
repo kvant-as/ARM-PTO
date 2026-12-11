@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block title %}О приложении{% endblock %}
+
+{% block content %}
+
+    <h2>О приложении {{ app_name }}</h2>
+
+    <p>Версия приложения: {{ version }}</p>
+
+    <h3>Используемые технологии</h3>
+
+    <ul>
+        {% for technology in technologies %}
+            <li>{{ technology }}</li>
+        {% endfor %}
+    </ul>
+
+{% endblock %}
