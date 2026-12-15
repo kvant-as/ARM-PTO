@@ -1,18 +1,27 @@
 {% extends "admin/dialog.html" %}
+{% from "ui.html" import icon %}
 {% block panel %}
-<h1>Удалить запись № {{ row.id }}?</h1>
-<section>
-    <strong>{{ titles[name] }}</strong>
-    {% for field, value in row.items() %}
-    {% if field != 'id' and value is not none %}
-    <p>{{ labels[field] }} — {{ ('Да' if value else 'Нет') if value is boolean else value }}</p>
-    {% endif %}
-    {% endfor %}
-    <p>Отменить удаление будет невозможно.</p>
+<section class="editor surface compact">
+    <div class="editor-head">
+        <span class="mini danger">{{ icon('trash', 25) }}</span>
+        <div>
+            <h1>Удалить запись № {{ row.id }}?</h1>
+            <p>{{ titles[name] }}</p>
+        </div>
+    </div>
+    <dl class="record-summary">
+        {% for field, value in row.items() %}
+        {% if field != 'id' and value is not none %}
+        <dt>{{ labels[field] }}</dt>
+        <dd>{{ ('Да' if value else 'Нет') if value is boolean else value }}</dd>
+        {% endif %}
+        {% endfor %}
+    </dl>
+    <p class="editor-note">Отменить удаление будет невозможно.</p>
     <form method="post" class="bar">
         <input type="hidden" name="_token" value="{{ session.admin_token }}">
-        <button class="remove">Удалить</button>
-        <a href="{{ url_for('admin.records', name=name) }}">Отмена</a>
+        <a class="button cancel" href="{{ url_for('admin.records', name=name) }}">Отмена</a>
+        <button class="button remove glass">{{ icon('trash', 17) }}Удалить</button>
     </form>
 </section>
 {% endblock %}

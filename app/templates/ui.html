@@ -1,0 +1,23 @@
+{% macro icon(name, size=20) -%}
+<svg class="icon" width="{{ size }}" height="{{ size }}" aria-hidden="true"><use href="#i-{{ name }}"/></svg>
+{%- endmacro %}
+
+{% set sections = ['buildings', 'tools', 'cube', 'book'] %}
+{% set symbols = {
+    'enterprises': 'buildings', 'organizations': 'organization', 'boiler_houses': 'factory',
+    'boiler_units': 'flame', 'heat_network_segments': 'network', 'meters': 'gauge', 'pumps': 'drop',
+    'boiler_fuels': 'flame', 'boiler_flushes': 'drop', 'boiler_performance_tests': 'gauge',
+    'documents': 'document'
+} %}
+
+{% macro badge(index) -%}
+<span class="badge color-{{ index }}">{{ icon(sections[index], 31) }}</span>
+{%- endmacro %}
+
+{% macro search(placeholder, shortcut=false) -%}
+<label class="search">
+    {{ icon('search', 18) }}
+    <input type="search" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}">
+    {% if shortcut %}<kbd>Ctrl K</kbd>{% endif %}
+</label>
+{%- endmacro %}

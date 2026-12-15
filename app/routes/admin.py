@@ -13,15 +13,19 @@ from flask import (
 from sqlalchemy.exc import DataError, IntegrityError
 
 from app.extensions import db
-from app.routes.admin_labels import LABELS, TABLES, TITLES
+from app.routes.admin_labels import LABELS, TABLES, TITLES, form_sections
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 LOCAL = {"127.0.0.1", "::1"}
 
 
+def is_local_request():
+    return request.remote_addr in LOCAL and urlsplit(request.host_url).hostname in LOCAL | {"localhost"}
+
+
 @admin_bp.before_request
 def protect_admin():
-    if request.remote_addr not in LOCAL or urlsplit(request.host_url).hostname not in LOCAL | {"localhost"}:
+    if not is_local_request():
         abort(403, "Администрирование доступно только на локальном компьютере.")
     if request.method == "POST":
         token = session.get("admin_token")
@@ -89,6 +93,30 @@ def record_options(rows):
 def selected_option(target, key):
     stmt = option_query(target).where(target.c.id == key)
     return record_options(db.session.execute(stmt))
+
+
+def search_options(stmt, query):
+    # Match the displayed code and label, including text copied from the picker.
+    code = sa.cast(stmt.selected_columns.id, sa.String)
+    number = re.match(r"^№\s*(-?\d+)\b", query)
+    if number:
+        stmt = stmt.where(code == number[1])
+        query = query[number.end():]
+    phrase = " ".join(query.lower().replace("ё", "е").replace("·", " ").split())
+    if not phrase:
+        return stmt
+    text = code
+    for column in list(stmt.selected_columns)[1:]:
+        text = text + " " + sa.func.coalesce(sa.cast(column, sa.String), "")
+    if db.engine.dialect.name == "sqlite":
+        # SQLite's built-in lower() only handles ASCII.
+        connection = db.session.connection().connection.driver_connection
+        connection.create_function("unicode_lower", 1, str.lower)
+        text = sa.func.unicode_lower(text)
+    else:
+        text = sa.func.lower(text)
+    text = sa.func.replace(text, "ё", "е")
+    return stmt.where(text.contains(phrase, autoescape=True))
 
 
 def parse_value(column):
@@ -170,13 +198,20 @@ def data(name):
     query = request.args.get("q", "").strip()
     columns = [c for c in table.c if not isinstance(c.type, sa.LargeBinary)]
     stmt = option_query(table) if choices else sa.select(*columns).order_by(table.c.id.desc())
-    if query:
+    if query and choices:
+        stmt = search_options(stmt, query)
+    elif query:
         stmt = stmt.where(sa.or_(*(sa.cast(c, sa.String).icontains(query, autoescape=True)
                                    for c in stmt.selected_columns)))
-    total = db.session.scalar(sa.select(sa.func.count()).select_from(stmt.order_by(None).subquery()))
+    # Most lookups fit on one page. Only count larger or paged result sets.
+    first = db.session.execute(stmt.limit(size + 1)).all() if choices and page == 1 else None
+    if first is not None and len(first) <= size:
+        total = len(first)
+    else:
+        total = db.session.scalar(sa.select(sa.func.count()).select_from(stmt.order_by(None).subquery()))
     pages = max(1, (total + size - 1) // size)
     page = min(page, pages)
-    rows = db.session.execute(stmt.limit(size).offset((page - 1) * size))
+    rows = first[:size] if first is not None else db.session.execute(stmt.limit(size).offset((page - 1) * size))
     result = dict(page=page, pages=pages, size=size, total=total)
     if choices:
         result["options"] = record_options(rows)
@@ -238,6 +273,7 @@ def edit(name, key=None):
             value = values.get(c.name) if request.method == "POST" else row.get(c.name)
             choices[c.name] = selected_option(target, value) if value is not None else []
     return render_template("admin/edit.html", name=name, columns=columns, row=row, related=related,
+                           sections=form_sections(name, columns),
                            fragment=fragment, choices=choices, errors=errors), 422 if errors else 200
 
 

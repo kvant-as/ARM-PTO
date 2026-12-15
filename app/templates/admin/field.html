@@ -1,0 +1,46 @@
+{% set kind = field_type(c) %}
+{% set value = request.form.get(c.name, display(row.get(c.name))) %}
+{% set required = not c.nullable and not (kind == 'file' and row) %}
+<div class="field">
+    <label for="{{ c.name }}">{{ labels[c.name] }}{% if required %} <span class="required" aria-hidden="true">*</span>{% endif %}</label>
+    {% set attrs -%}
+        id="{{ c.name }}" name="{{ c.name }}"
+        {% if required %} required{% endif %}
+        {% if c.type.length %} maxlength="{{ c.type.length }}"{% endif %}
+        {% if c.name in errors %} aria-invalid="true" aria-describedby="error-{{ c.name }}"{% endif %}
+    {%- endset %}
+    <div class="control">
+    {% if c.foreign_keys %}
+        {% set target = (c.foreign_keys|first).column.table.name %}
+        {% set selected = choices[c.name]|first %}
+        <div class="relation" data-options="{{ url_for('admin.data', name=target, mode='options') }}"
+             data-url="{{ url_for('admin.edit', name=target, related=1) }}" data-title="{{ titles[target] }}">
+            <input type="hidden" name="{{ c.name }}" value="{{ selected[0] if selected else '' }}">
+            <button type="button" class="choice-trigger" id="{{ c.name }}" aria-haspopup="dialog" aria-expanded="false"
+                    {% if required %}data-required{% endif %}
+                    {% if c.name in errors %}aria-invalid="true" aria-describedby="error-{{ c.name }}"{% endif %}>
+                <span>{{ selected[1] if selected else 'Не выбрано' }}</span>{{ icon('down', 17) }}
+            </button>
+        </div>
+    {% elif kind == 'select' %}
+        <select {{ attrs }}>
+            <option value="">Не выбрано</option>
+            {% for code, text in choices[c.name] %}
+            <option value="{{ code }}" {% if code == value %}selected{% endif %}>{{ text }}</option>
+            {% endfor %}
+        </select>
+    {% elif kind == 'textarea' %}
+        <textarea {{ attrs }} rows="3">{{ value }}</textarea>
+    {% elif kind == 'file' %}
+        <input type="file" {{ attrs }}>
+        {% if row %}<small><a href="{{ url_for('admin.download', key=row.id) }}">Скачать файл</a>. Для замены выберите новый.</small>{% endif %}
+    {% else %}
+        <input {{ attrs }} value="{{ value }}"
+          {% if kind == 'datetime-local' %}type="datetime-local" step="any"
+          {% elif kind == 'integer' %}inputmode="numeric"
+          {% elif kind == 'decimal' %}inputmode="decimal" placeholder="До {{ c.type.scale }} знаков после запятой"
+          {% else %}type="text"{% endif %}>
+    {% endif %}
+    {% if c.name in errors %}<small class="error" id="error-{{ c.name }}">{{ errors[c.name] }}</small>{% endif %}
+    </div>
+</div>

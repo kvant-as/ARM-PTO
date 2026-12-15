@@ -1,10 +1,76 @@
 {% extends "base.html" %}
-
-{% block title %}
-    ARM-PTO_Главная
-{% endblock %}
-
+{% from "ui.html" import badge, search, sections, symbols %}
+{% block title %}Главная · АРМ ПТО{% endblock %}
 {% block content %}
-    <h1>Главная страница</h1>
-    <p>Приложение успешно запущено.</p>
+{% if groups %}
+<div class="headline">
+    <h1>Рабочее пространство</h1>
+    <div class="today">{{ icon('calendar', 18) }}<time></time></div>
+</div>
+
+<div class="sections">
+    {% for title, tables in groups.items() %}
+    <button class="section-card glass lens" type="button" data-section="{{ loop.index0 }}" aria-pressed="false" aria-controls="catalog">
+        {{ badge(loop.index0) }}
+        <span class="jump">{{ icon('arrow', 17) }}</span>
+        <strong>{{ title }}</strong>
+        <span class="caption">{{ tables|length }} {{ 'таблицы' if tables|length == 4 else 'таблиц' }}</span>
+    </button>
+    {% endfor %}
+</div>
+
+<section class="catalog surface" id="catalog" aria-label="Таблицы">
+    <div class="catalog-bar">
+        <div class="segmented" role="group" aria-label="Показать таблицы">
+            {% for id, label, symbol in [('all', 'Все таблицы', 'list'), ('favorites', 'Избранное', 'star'), ('recent', 'Недавние', 'clock')] %}
+            <button type="button" data-view="{{ id }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">
+                {{ icon(symbol, 17) }}{{ label }}
+            </button>
+            {% endfor %}
+        </div>
+        {{ search('Поиск по таблицам', true) }}
+    </div>
+    <button class="filter-chip" type="button" hidden><span></span>{{ icon('close', 16) }}</button>
+    <table class="directory">
+        <thead>
+            <tr>
+                {% for key, label in [('label', 'Название таблицы'), ('group', 'Раздел'), ('count', 'Полей')] %}
+                <th scope="col"><button data-sort="{{ key }}">{{ label }}{{ icon('sort', 14) }}</button></th>
+                {% endfor %}
+                <th scope="col"><span class="sr-only">Действия</span></th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for title, tables in groups.items() %}
+            {% set group = loop.index0 %}
+            {% for name, label in tables.items() %}
+            <tr data-table="{{ name }}" data-label="{{ label }}" data-group="{{ group }}" data-count="{{ field_counts[name] }}">
+                <td>
+                    <a href="{{ url_for('admin.records', name=name) }}">
+                        <span class="mini color-{{ group }}">{{ icon(symbols.get(name, sections[group]), 19) }}</span>
+                        {{ label }}
+                    </a>
+                </td>
+                <td><span class="dot color-{{ group }}"></span>{{ title }}</td>
+                <td>{{ field_counts[name] }}</td>
+                <td>
+                    <button class="favorite" type="button" aria-label="В избранное · {{ label }}" aria-pressed="false">{{ icon('star', 19) }}</button>
+                    {{ icon('chevron', 17) }}
+                </td>
+            </tr>
+            {% endfor %}
+        {% endfor %}
+        </tbody>
+    </table>
+    <p class="empty" role="status" hidden></p>
+</section>
+{% else %}
+<section class="about surface">
+    <h1>АРМ ПТО</h1>
+    <p>Приложение успешно запущено. Таблицы доступны только на локальном компьютере.</p>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if groups %}<script src="{{ url_for('static', filename='js/catalog.js') }}"></script>{% endif %}
 {% endblock %}
