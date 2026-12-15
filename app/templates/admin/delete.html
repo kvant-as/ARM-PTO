@@ -17,6 +17,7 @@
         {% endif %}
         {% endfor %}
     </dl>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
     <p class="editor-note">Отменить удаление будет невозможно.</p>
     <form method="post" class="bar">
         <input type="hidden" name="_token" value="{{ session.admin_token }}">

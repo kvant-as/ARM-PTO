@@ -1,6 +1,2 @@
 {% extends "admin/base.html" %}
-{% block panel %}<div id="detail" role="region">Загрузка…</div>{% endblock %}
-{% block scripts %}
-{{ super() }}
-<script src="{{ url_for('static', filename='js/related.js') }}"></script>
-{% endblock %}
+{% block panel %}Загрузка…{% endblock %}

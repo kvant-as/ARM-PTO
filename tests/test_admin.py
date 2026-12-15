@@ -87,6 +87,29 @@ class AdminTest(unittest.TestCase):
             self.assertEqual(self.post(path).status_code, 302)
             self.assertEqual(self.client.get(path).status_code, 404)
 
+    def test_fragment_crud(self):
+        path = "/admin/meter_types/"
+        new = path + "new?fragment=1"
+        edit = path + "1/edit?fragment=1"
+        delete = path + "1/delete?fragment=1"
+        invalid = self.post(new, name=" ")
+        self.assertEqual(invalid.status_code, 422)
+        self.assertIn(b'aria-invalid="true"', invalid.data)
+        self.assertNotIn(b"<html", invalid.data)
+        self.assertEqual(self.post(new, name="First").json, {"message": "Запись сохранена."})
+        self.assertIn(b'value="First"', self.client.get(edit).data)
+        self.assertEqual(self.post(edit, name="Second").status_code, 200)
+        self.assertIn("Second", self.client.get(path + "data").json["html"])
+        self.post("/admin/meter_models/new?related=1", brand="Model", meter_type_id="1")
+        blocked = self.post(delete)
+        self.assertEqual(blocked.status_code, 422)
+        self.assertIn(b'role="alert"', blocked.data)
+        self.assertEqual(self.post("/admin/meter_models/1/delete?fragment=1").status_code, 200)
+        self.assertEqual(self.post(delete).json, {"message": "Запись удалена."})
+        self.assertEqual(self.client.get(path + "data").json["total"], 0)
+        with self.client.session_transaction() as session:
+            self.assertNotIn("_flashes", session)
+
     def test_related_records(self):
         page = self.client.get("/admin/meters/new")
         self.assertIn(b'data-url="/admin/meter_models/new?related=1"', page.data)

@@ -1,9 +1,5 @@
 {% extends "admin/dialog.html" if related or fragment else "admin/base.html" %}
 {% from "ui.html" import icon, symbols %}
-{% block scripts %}
-{{ super() }}
-<script src="{{ url_for('static', filename='js/related.js') }}"></script>
-{% endblock %}
 {% block panel %}
 <div class="editor{% if not related %} surface{% endif %}{% if columns|length == 1 %} single{% elif columns|length <= 4 %} compact{% endif %}">
     <div class="editor-head">
