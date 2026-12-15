@@ -259,6 +259,8 @@ def edit(name, key=None):
                     db.session.commit()
                     if related:
                         return {"code": code, "label": label}, 201
+                if fragment:
+                    return {"message": "Запись сохранена."}
                 flash("Запись сохранена.")
                 return redirect(url_for("admin.records", name=name))
             except (IntegrityError, DataError):
@@ -280,18 +282,26 @@ def edit(name, key=None):
 @admin_bp.route("/<name>/<key>/delete", methods=["GET", "POST"])
 def delete(name, key):
     table = table_for(name)
-    if request.method == "GET" and request.args.get("fragment") != "1":
+    fragment = request.args.get("fragment") == "1"
+    if request.method == "GET" and not fragment:
         get_row(table, key, only_id=True)
         return render_template("admin/detail.html", name=name)
     row = get_row(table, key)
     if request.method == "POST":
         try:
-            db.session.execute(table.delete().where(table.c.id == row["id"]))
+            result = db.session.execute(table.delete().where(table.c.id == row["id"]))
+            if not result.rowcount:
+                abort(404)
             db.session.commit()
+            if fragment:
+                return {"message": "Запись удалена."}
             flash("Запись удалена.")
         except IntegrityError:
             db.session.rollback()
-            flash("Удаление невозможно. Сначала измените связанные записи.", "error")
+            error = "Удаление невозможно. Сначала измените связанные записи."
+            if fragment:
+                return render_template("admin/delete.html", name=name, row=row, error=error), 422
+            flash(error, "error")
         return redirect(url_for("admin.records", name=name))
     return render_template("admin/delete.html", name=name, row=row)
 

@@ -1,11 +1,75 @@
 let dialogNumber = 0;
 
-async function openRelated(field) {
-    const trigger = field.querySelector(".choice-trigger");
+function fragmentUrl(href) {
+    const url = new URL(href);
+    url.searchParams.set("fragment", "1");
+    return url;
+}
+
+function openRelated(field) {
+    openEditor(field.dataset.url, field.querySelector(".choice-trigger"), data => {
+        setChoice(field, data.code, data.label);
+    });
+}
+
+function setupEditor(root, url, cancel, saved) {
+    const dialog = root.closest("dialog");
+    const prefix = dialog ? "related-" + (++dialogNumber) + "-" : "";
+    if (dialog) {
+        dialog.setAttribute("aria-label", root.querySelector("h1, h2").textContent);
+        for (const label of root.querySelectorAll("label[for]")) {
+            const control = root.querySelector("#" + label.htmlFor);
+            control.id = label.htmlFor = prefix + label.htmlFor;
+            const errorId = control.getAttribute("aria-describedby");
+            if (errorId) {
+                root.querySelector("#" + errorId).id = prefix + errorId;
+                control.setAttribute("aria-describedby", prefix + errorId);
+            }
+        }
+    }
+    setupRelations(root);
+    const form = root.querySelector("form");
+    for (const close of root.querySelectorAll(".cancel, .dismiss")) {
+        close.onclick = event => {
+            event.preventDefault();
+            if (!form.inert) cancel();
+        };
+    }
+    form.onsubmit = async event => {
+        event.preventDefault();
+        if (form.inert) return;
+        const body = new FormData(form);
+        form.inert = true;
+        if (dialog) dialog.oncancel = e => e.preventDefault();
+        let data;
+        try {
+            const response = await fetch(url, {method: "POST", body, redirect: "error"});
+            if (response.status === 422) {
+                root.innerHTML = await response.text();
+                root.scrollTop = 0;
+                setupEditor(root, url, cancel, saved);
+                return;
+            }
+            if (!response.ok) throw new Error();
+            data = await response.json();
+        } catch {
+            alert("Не удалось подтвердить операцию. Проверьте таблицу перед повторной попыткой.");
+            return;
+        } finally {
+            form.inert = false;
+            if (dialog) dialog.oncancel = null;
+        }
+        saved(data);
+    };
+    const first = form.querySelector("[aria-invalid]") ||
+        form.querySelector(".choice-trigger, input:not([type=hidden]), select, textarea, .cancel");
+    first?.focus({preventScroll: true});
+    root.querySelector("[aria-invalid], [role=alert]")?.scrollIntoView({block: "nearest"});
+}
+
+async function openEditor(url, trigger, saved) {
     const dialog = document.createElement("dialog");
-    const prefix = "related-" + (++dialogNumber) + "-";
     const controller = new AbortController();
-    dialog.setAttribute("aria-label", "Добавить запись · " + field.dataset.title);
     document.body.append(dialog);
     dialog.addEventListener("close", () => {
         controller.abort();
@@ -13,63 +77,18 @@ async function openRelated(field) {
         dialog.remove();
         trigger.focus({preventScroll: true});
     });
-
-    function render(html) {
-        dialog.innerHTML = html;
-        dialog.scrollTop = 0;
-        for (const label of dialog.querySelectorAll("label[for]")) {
-            const control = dialog.querySelector("#" + label.htmlFor);
-            control.id = label.htmlFor = prefix + label.htmlFor;
-            const errorId = control.getAttribute("aria-describedby");
-            if (errorId) {
-                dialog.querySelector("#" + errorId).id = prefix + errorId;
-                control.setAttribute("aria-describedby", prefix + errorId);
-            }
-        }
-        setupRelations(dialog);
-        const form = dialog.querySelector("form");
-        for (const close of dialog.querySelectorAll(".cancel, .dismiss")) {
-            close.onclick = () => { if (!form.inert) dialog.close(); };
-        }
-        form.onsubmit = save;
-        const first = form.querySelector("[aria-invalid]") ||
-            form.querySelector(".choice-trigger, input:not([type=hidden]), select, textarea");
-        first?.focus({preventScroll: true});
-        if (first?.hasAttribute("aria-invalid")) first.scrollIntoView({block: "nearest"});
-    }
-
-    async function save(event) {
-        event.preventDefault();
-        const form = event.currentTarget;
-        const body = new FormData(form);
-        form.inert = true;
-        dialog.oncancel = e => e.preventDefault();
-        try {
-            const response = await fetch(field.dataset.url, {method: "POST", body});
-            if (response.status === 422) {
-                render(await response.text());
-                return;
-            }
-            if (response.status !== 201) throw new Error();
-            const {code, label} = await response.json();
-            setChoice(field, code, label);
-            dialog.close();
-        } catch {
-            alert("Не удалось подтвердить сохранение. Проверьте связанную таблицу перед повторной попыткой.");
-        } finally {
-            form.inert = false;
-            dialog.oncancel = null;
-        }
-    }
-
-    // Block the parent immediately, but don't flash a loading panel for a fast response.
     dialog.showModal();
     const loading = setTimeout(() => { dialog.textContent = "Загрузка…"; }, 150);
     try {
-        const response = await fetch(field.dataset.url, {signal: controller.signal});
+        const response = await fetch(url, {signal: controller.signal});
         if (!response.ok) throw new Error();
         const html = await response.text();
-        if (dialog.open) render(html);
+        if (!dialog.open) return;
+        dialog.innerHTML = html;
+        setupEditor(dialog, url, () => dialog.close(), data => {
+            dialog.close();
+            saved(data);
+        });
     } catch {
         if (!dialog.open) return;
         dialog.close();
@@ -79,17 +98,16 @@ async function openRelated(field) {
     }
 }
 
-async function loadDetail(detail) {
+async function loadDetail(detail, showList) {
+    const url = fragmentUrl(location.href);
     try {
-        const response = await fetch(location.pathname + "?fragment=1");
-        if (!response.ok) throw new Error();
-        detail.innerHTML = await response.text();
-        if (detail.querySelector(".relation")) setupRelations(detail);
+        if (!detail.querySelector("form")) {
+            const response = await fetch(url);
+            if (!response.ok) throw new Error();
+            detail.innerHTML = await response.text();
+        }
+        setupEditor(detail, url, () => showList(), showList);
     } catch {
         detail.textContent = "Не удалось загрузить запись. Обновите страницу.";
     }
 }
-
-const detail = document.querySelector("#detail");
-if (detail) loadDetail(detail);
-else setupRelations(document);

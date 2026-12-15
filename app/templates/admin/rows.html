@@ -14,13 +14,13 @@
         {% elif value is none %}—
         {% elif value is boolean %}{{ 'Да' if value else 'Нет' }}
         {% elif c.foreign_keys %}
-        <a href="{{ url_for('admin.edit', name=(c.foreign_keys|first).column.table.name, key=value) }}">№ {{ value }}</a>
+        <a data-record href="{{ url_for('admin.edit', name=(c.foreign_keys|first).column.table.name, key=value) }}">№ {{ value }}</a>
         {% else %}{{ value }}{% endif %}
     </td>
     {% endfor %}
     <td class="actions">
-        <a href="{{ url_for('admin.edit', name=name, key=row.id) }}" title="Изменить запись № {{ row.id }}">{{ icon('edit', 17) }}<span>Изменить</span></a>
-        <a class="danger" href="{{ url_for('admin.delete', name=name, key=row.id) }}" title="Удалить запись № {{ row.id }}">{{ icon('trash', 17) }}<span>Удалить</span></a>
+        <a data-record href="{{ url_for('admin.edit', name=name, key=row.id) }}" title="Изменить запись № {{ row.id }}">{{ icon('edit', 17) }}<span>Изменить</span></a>
+        <a data-record class="danger" href="{{ url_for('admin.delete', name=name, key=row.id) }}" title="Удалить запись № {{ row.id }}">{{ icon('trash', 17) }}<span>Удалить</span></a>
     </td>
 </tr>
 {% endfor %}

@@ -1,4 +1,4 @@
-function setupPager(root) {
+function setupPager(root, operation) {
     const pager = root.querySelector(".pager");
     const search = pager.querySelector("input");
     const size = pager.querySelector(".size");
@@ -15,7 +15,7 @@ function setupPager(root) {
     let controller;
     let page = 1;
     let query = "";
-    async function load(requestedPage) {
+    async function load(requestedPage, keepScroll = false) {
         controller?.abort();
         controller = new AbortController();
         const {signal} = controller;
@@ -34,7 +34,11 @@ function setupPager(root) {
             if (signal.aborted) return;
             page = data.page;
             query = text;
+            const previous = keepScroll && results.querySelector(".scroll");
+            const left = previous?.scrollLeft;
+            const top = previous?.scrollTop;
             results.innerHTML = data.html;
+            if (previous) results.querySelector(".scroll")?.scrollTo(left, top);
             url.searchParams.set("page", page);
             history.replaceState(null, "", location.pathname + url.search);
             position.textContent = page + " из " + data.pages;
@@ -66,7 +70,38 @@ function setupPager(root) {
         load(1);
     };
     load(params.get("page") || 1);
+
+    const message = document.querySelector("#record-message");
+    function notifySaved(data) {
+        message.textContent = data.message;
+        message.hidden = false;
+    }
+    if (operation) notifySaved(operation);
+    function openRecord(event) {
+        const link = event.target.closest("a[data-record], a[data-new]");
+        if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        message.hidden = true;
+        openEditor(fragmentUrl(link.href), link, data => {
+            notifySaved(data);
+            const creating = link.hasAttribute("data-new");
+            load(creating ? 1 : page, !creating);
+        });
+    }
+    results.addEventListener("click", openRecord);
+    document.querySelector("[data-new]").onclick = openRecord;
+}
+
+function showList(data) {
+    const template = document.querySelector("#list-template");
+    history.replaceState(null, "", template.dataset.url);
+    const crumb = document.querySelector(".crumb");
+    crumb.replaceChildren(crumb.firstElementChild);
+    document.querySelector("#detail").replaceWith(template.content);
+    template.remove();
+    setupPager(document.querySelector("#records"), data);
 }
 
 const records = document.querySelector("#records");
 if (records) setupPager(records);
+else loadDetail(document.querySelector("#detail"), showList);
