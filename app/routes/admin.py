@@ -1,0 +1,272 @@
+import re
+import secrets
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from io import BytesIO
+from urllib.parse import urlsplit
+
+import sqlalchemy as sa
+from flask import (
+    Blueprint, abort, flash, redirect, render_template, request, send_file,
+    session, url_for,
+)
+from sqlalchemy.exc import DataError, IntegrityError
+
+from app.extensions import db
+from app.routes.admin_labels import LABELS, TABLES, TITLES
+
+admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
+LOCAL = {"127.0.0.1", "::1"}
+
+
+@admin_bp.before_request
+def protect_admin():
+    if request.remote_addr not in LOCAL or urlsplit(request.host_url).hostname not in LOCAL | {"localhost"}:
+        abort(403, "Администрирование доступно только на локальном компьютере.")
+    if request.method == "POST":
+        token = session.get("admin_token")
+        if not token or not secrets.compare_digest(token.encode(), request.form.get("_token", "").encode()):
+            abort(400, "Обновите страницу и повторите действие.")
+    elif "admin_token" not in session:
+        session["admin_token"] = secrets.token_urlsafe()
+
+
+@admin_bp.after_request
+def private_response(response):
+    response.cache_control.no_store = True
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+def table_for(name):
+    if name not in TITLES:
+        abort(404)
+    return db.metadata.tables[name]
+
+
+def get_row(table, key, *, only_id=False):
+    try:
+        value = int(key)
+        if not -(2**63) <= value < 2**63:
+            abort(404)
+    except ValueError:
+        abort(404)
+    columns = [c for c in table.c if not isinstance(c.type, sa.LargeBinary)]
+    if only_id:
+        columns = [table.c.id]
+    row = db.session.execute(sa.select(*columns).where(table.c.id == value)).mappings().first()
+    if row is None:
+        abort(404)
+    return row
+
+
+def field_type(column):
+    if column.foreign_keys or isinstance(column.type, sa.Boolean):
+        return "select"
+    if isinstance(column.type, sa.LargeBinary):
+        return "file"
+    if isinstance(column.type, sa.DateTime):
+        return "datetime-local"
+    if isinstance(column.type, sa.Integer):
+        return "integer"
+    if isinstance(column.type, sa.Numeric):
+        return "decimal"
+    return "textarea" if column.name == "notes" else "text"
+
+
+def option_query(target):
+    labels = [target.c[k] for k in ("name", "brand", "power", "inventory_number",
+                                    "registration_number") if k in target.c]
+    return sa.select(target.c.id, *labels).order_by(*labels, target.c.id)
+
+
+def record_options(rows):
+    return [(str(key), " · ".join([f"№ {key}", *(str(v) for v in values if v is not None)]))
+            for key, *values in rows]
+
+
+def selected_option(target, key):
+    stmt = option_query(target).where(target.c.id == key)
+    return record_options(db.session.execute(stmt))
+
+
+def parse_value(column):
+    raw = request.form.get(column.name, "").strip()
+    if not raw:
+        if column.nullable:
+            return None
+        raise ValueError("обязательное поле")
+    kind = column.type
+    if isinstance(kind, sa.Boolean):
+        if raw not in ("0", "1"):
+            raise ValueError("выберите «Да» или «Нет»")
+        return raw == "1"
+    if isinstance(kind, sa.Integer):
+        limit = 2**63 if isinstance(kind, sa.BigInteger) else 2**31
+        if not re.fullmatch(r"-?[0-9]{1,19}", raw):
+            raise ValueError("введите целое число")
+        if not -limit <= int(raw) < limit:
+            raise ValueError("число вне допустимого диапазона")
+        return int(raw)
+    if isinstance(kind, sa.Numeric):
+        try:
+            number = Decimal(raw.replace(",", "."))
+        except InvalidOperation:
+            raise ValueError("введите число") from None
+        if (not number.is_finite() or number.adjusted() >= kind.precision - kind.scale
+                or number.as_tuple().exponent < -kind.scale):
+            raise ValueError(f"допустимо до {kind.precision - kind.scale} цифр до запятой и {kind.scale} после")
+        return number
+    if isinstance(kind, sa.DateTime):
+        try:
+            date = datetime.fromisoformat(raw)
+            if date.tzinfo is None:
+                return date
+        except ValueError:
+            pass
+        raise ValueError("проверьте дату и время")
+    if kind.length and len(raw) > kind.length:
+        raise ValueError(f"не более {kind.length} символов")
+    if "\x00" in raw:
+        raise ValueError("недопустимый символ")
+    return raw
+
+
+def display(value):
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return str(value)
+
+
+@admin_bp.context_processor
+def context():
+    return dict(titles=TITLES, labels=LABELS, field_type=field_type, display=display)
+
+
+@admin_bp.get("/")
+def index():
+    return render_template("admin/index.html", groups=TABLES)
+
+
+@admin_bp.get("/<name>/")
+def records(name):
+    table_for(name)
+    return render_template("admin/records.html", name=name)
+
+
+@admin_bp.get("/<name>/data")
+def data(name):
+    table = table_for(name)
+    choices = request.args.get("mode") == "options"
+    size = request.args.get("size", 50, type=int)
+    if size not in (50, 100, 200):
+        abort(400)
+    page = max(1, request.args.get("page", 1, type=int))
+    query = request.args.get("q", "").strip()
+    columns = [c for c in table.c if not isinstance(c.type, sa.LargeBinary)]
+    stmt = option_query(table) if choices else sa.select(*columns).order_by(table.c.id.desc())
+    if query:
+        stmt = stmt.where(sa.or_(*(sa.cast(c, sa.String).icontains(query, autoescape=True)
+                                   for c in stmt.selected_columns)))
+    total = db.session.scalar(sa.select(sa.func.count()).select_from(stmt.order_by(None).subquery()))
+    pages = max(1, (total + size - 1) // size)
+    page = min(page, pages)
+    rows = db.session.execute(stmt.limit(size).offset((page - 1) * size))
+    result = dict(page=page, pages=pages, size=size, total=total)
+    if choices:
+        result["options"] = record_options(rows)
+    else:
+        result["html"] = render_template("admin/rows.html", name=name, columns=table.c,
+                                         rows=rows.mappings().all(), q=query)
+    return result
+
+
+@admin_bp.route("/<name>/new", methods=["GET", "POST"])
+@admin_bp.route("/<name>/<key>/edit", methods=["GET", "POST"])
+def edit(name, key=None):
+    table = table_for(name)
+    related = key is None and request.args.get("related") == "1"
+    fragment = request.args.get("fragment") == "1"
+    if key is not None and request.method == "GET" and not fragment:
+        get_row(table, key, only_id=True)
+        return render_template("admin/detail.html", name=name)
+    row = get_row(table, key) if key is not None else {}
+    columns = [c for c in table.c if not c.primary_key or (not row and c.autoincrement is False)]
+    errors = {}
+    if request.method == "POST":
+        values = {}
+        for c in columns:
+            if isinstance(c.type, sa.LargeBinary):
+                upload = request.files.get(c.name)
+                if upload:
+                    values[c.name] = upload.read()
+                elif not row:
+                    errors[c.name] = "выберите файл"
+                continue
+            try:
+                values[c.name] = parse_value(c)
+            except ValueError as exc:
+                errors[c.name] = str(exc)
+        if not errors:
+            try:
+                if values:
+                    statement = table.update().where(table.c.id == row["id"]) if row else table.insert()
+                    result = db.session.execute(statement.values(**values))
+                    if row and not result.rowcount:
+                        abort(404)
+                    if related:
+                        code, label = selected_option(table, result.inserted_primary_key[0])[0]
+                    db.session.commit()
+                    if related:
+                        return {"code": code, "label": label}, 201
+                flash("Запись сохранена.")
+                return redirect(url_for("admin.records", name=name))
+            except (IntegrityError, DataError):
+                db.session.rollback()
+                errors["form"] = "Проверьте уникальность кода, связанные записи и значения полей."
+    choices = {}
+    for c in columns:
+        if isinstance(c.type, sa.Boolean):
+            choices[c.name] = [("1", "Да"), ("0", "Нет")]
+        elif c.foreign_keys:
+            target = next(iter(c.foreign_keys)).column.table
+            value = values.get(c.name) if request.method == "POST" else row.get(c.name)
+            choices[c.name] = selected_option(target, value) if value is not None else []
+    return render_template("admin/edit.html", name=name, columns=columns, row=row, related=related,
+                           fragment=fragment, choices=choices, errors=errors), 422 if errors else 200
+
+
+@admin_bp.route("/<name>/<key>/delete", methods=["GET", "POST"])
+def delete(name, key):
+    table = table_for(name)
+    if request.method == "GET" and request.args.get("fragment") != "1":
+        get_row(table, key, only_id=True)
+        return render_template("admin/detail.html", name=name)
+    row = get_row(table, key)
+    if request.method == "POST":
+        try:
+            db.session.execute(table.delete().where(table.c.id == row["id"]))
+            db.session.commit()
+            flash("Запись удалена.")
+        except IntegrityError:
+            db.session.rollback()
+            flash("Удаление невозможно. Сначала измените связанные записи.", "error")
+        return redirect(url_for("admin.records", name=name))
+    return render_template("admin/delete.html", name=name, row=row)
+
+
+@admin_bp.get("/documents/<int(signed=True):key>/download")
+def download(key):
+    table = table_for("documents")
+    if not -(2**31) <= key < 2**31:
+        abort(404)
+    content = db.session.scalar(sa.select(table.c.content).where(table.c.id == key))
+    if content is None:
+        abort(404)
+    return send_file(BytesIO(content), mimetype="application/octet-stream",
+                     as_attachment=True, download_name=f"document-{key}.bin")

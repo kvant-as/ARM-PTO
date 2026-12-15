@@ -1,0 +1,13 @@
+<div class="pager">
+    <input type="search" placeholder="Поиск по полям" aria-label="Поиск по полям">
+    <button type="button" class="find">Найти</button>
+    <label>На странице
+        <select class="size">
+            {% for size in (50, 100, 200) %}<option>{{ size }}</option>{% endfor %}
+        </select>
+    </label>
+    <button type="button" class="prev" aria-label="Предыдущая страница" disabled>←</button>
+    <span class="position"></span>
+    <button type="button" class="next" aria-label="Следующая страница" disabled>→</button>
+    <span class="status" role="status"></span>
+</div>

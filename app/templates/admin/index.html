@@ -1,0 +1,14 @@
+{% extends "admin/base.html" %}
+{% block panel %}
+<h1>Администрирование</h1>
+<div class="groups">
+{% for title, tables in groups.items() %}
+<section>
+    <h2>{{ title }}</h2>
+    {% for name, label in tables.items() %}
+    <a class="table-link" href="{{ url_for('admin.records', name=name) }}">{{ label }}</a>
+    {% endfor %}
+</section>
+{% endfor %}
+</div>
+{% endblock %}

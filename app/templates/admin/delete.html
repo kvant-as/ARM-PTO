@@ -1,0 +1,18 @@
+{% extends "admin/dialog.html" %}
+{% block panel %}
+<h1>Удалить запись № {{ row.id }}?</h1>
+<section>
+    <strong>{{ titles[name] }}</strong>
+    {% for field, value in row.items() %}
+    {% if field != 'id' and value is not none %}
+    <p>{{ labels[field] }} — {{ ('Да' if value else 'Нет') if value is boolean else value }}</p>
+    {% endif %}
+    {% endfor %}
+    <p>Отменить удаление будет невозможно.</p>
+    <form method="post" class="bar">
+        <input type="hidden" name="_token" value="{{ session.admin_token }}">
+        <button class="remove">Удалить</button>
+        <a href="{{ url_for('admin.records', name=name) }}">Отмена</a>
+    </form>
+</section>
+{% endblock %}

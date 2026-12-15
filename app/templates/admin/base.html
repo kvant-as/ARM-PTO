@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/pager.js') }}"></script>
+{% endblock %}
+{% block title %}{{ titles[name] if name else 'Администрирование' }} · АРМ ПТО{% endblock %}
+{% block content %}
+{% if name %}
+<div class="crumb"><a href="{{ url_for('admin.index') }}">Администрирование</a>
+{% if request.endpoint != 'admin.records' %} / <a href="{{ url_for('admin.records', name=name) }}">{{ titles[name] }}</a>{% endif %}</div>
+{% endif %}
+{% for category, message in get_flashed_messages(with_categories=true) %}
+<p class="{{ category }}" role="status">{{ message }}</p>
+{% endfor %}
+{% block panel %}{% endblock %}
+{% endblock %}

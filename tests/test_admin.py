@@ -1,0 +1,120 @@
+import unittest
+from io import BytesIO
+
+import sqlalchemy as sa
+
+from app import create_app, db
+from app.routes.admin_labels import LABELS, TITLES
+
+
+class TestConfig:
+    TESTING = True
+    SQLALCHEMY_DATABASE_URI = "sqlite://"
+    SECRET_KEY = "test-only"
+
+
+class AdminTest(unittest.TestCase):
+    def setUp(self):
+        app = create_app(TestConfig)
+        context = app.app_context()
+        context.push()
+        self.addCleanup(context.pop)
+        db.session.execute(sa.text("PRAGMA foreign_keys=ON"))
+        db.create_all()
+        self.client = app.test_client()
+        self.assertEqual(self.client.get("/admin/").status_code, 200)
+        with self.client.session_transaction() as session:
+            self.token = session["admin_token"]
+
+    def post(self, url, **fields):
+        return self.client.post(url, data={"_token": self.token, **fields})
+
+    def test_all_tables(self):
+        self.assertEqual(set(db.metadata.tables), set(TITLES))
+        for table in db.metadata.sorted_tables:
+            with self.subTest(table=table.name):
+                path = f"/admin/{table.name}/"
+                self.assertEqual(self.client.get(path + "new").status_code, 200)
+                data = {}
+                for c in table.c:
+                    self.assertIn(c.name, LABELS)
+                    if c.identity:
+                        continue
+                    if isinstance(c.type, sa.LargeBinary):
+                        value = (BytesIO(b"first"), "original.bin")
+                    elif isinstance(c.type, sa.DateTime):
+                        value = "2026-01-02T03:04"
+                    elif isinstance(c.type, sa.String):
+                        value = "Пример"
+                    elif isinstance(c.type, sa.Numeric):
+                        value = "1,2"
+                    else:
+                        value = "1"
+                    data[c.name] = value
+                self.assertEqual(self.post(path + "new", **data).status_code, 302)
+                self.assertEqual(self.client.get(path + "data?q=1").json["total"], 1)
+                self.assertEqual(self.client.get(path + "1/edit").status_code, 200)
+                self.assertEqual(self.client.get(path + "1/edit?fragment=1").status_code, 200)
+                if "content" in data:
+                    self.assertEqual(self.client.get(path + "1/download").data, b"first")
+                    data["content"] = (BytesIO(b"second"), "replacement.bin")
+                if "name" in data:
+                    data["name"] = "Изменено"
+                self.assertEqual(self.post(path + "1/edit", **data).status_code, 302)
+                if "content" in data:
+                    self.assertEqual(self.client.get(path + "1/download").data, b"second")
+                if "name" in data:
+                    self.assertIn("Изменено", self.client.get(path + "data").json["html"])
+        self.post("/admin/enterprises/1/delete")
+        self.assertEqual(db.session.scalar(sa.select(db.metadata.tables["enterprises"].c.id)), 1)
+        for table in reversed(db.metadata.sorted_tables):
+            path = f"/admin/{table.name}/1/delete"
+            self.assertEqual(self.client.get(path).status_code, 200)
+            self.assertEqual(self.client.get(path + "?fragment=1").status_code, 200)
+            self.assertEqual(self.post(path).status_code, 302)
+            self.assertEqual(self.client.get(path).status_code, 404)
+
+    def test_related_records(self):
+        page = self.client.get("/admin/meters/new")
+        self.assertIn(b'data-url="/admin/meter_models/new?related=1"', page.data)
+        url = "/admin/meter_models/new?related=1"
+        dialog = self.client.get(url)
+        self.assertIn(b'data-url="/admin/meter_types/new?related=1"', dialog.data)
+        self.assertNotIn(b"<nav>", dialog.data)
+        invalid = self.post(url, brand="Модель")
+        self.assertEqual(invalid.status_code, 422)
+        self.assertIn('value="Модель"', invalid.get_data(as_text=True))
+        category = self.post("/admin/meter_types/new?related=1", name="Счётчик")
+        self.assertEqual(category.status_code, 201)
+        model = self.post(url, brand="Модель", meter_type_id=category.json["code"])
+        self.assertEqual(model.status_code, 201)
+        self.assertEqual(model.json, {"code": "1", "label": "№ 1 · Модель"})
+        self.assertNotIn(model.json["label"], self.client.get("/admin/meters/new").get_data(as_text=True))
+        self.assertEqual(self.client.get("/admin/meter_models/data?mode=options").json["options"],
+                         [["1", model.json["label"]]])
+
+    def test_pagination(self):
+        types = db.metadata.tables["meter_types"]
+        db.session.execute(types.insert(), [{"name": f"Type {i:03}"} for i in range(213)])
+        db.session.commit()
+        url = "/admin/meter_types/data"
+        self.assertNotIn(b"Type 212", self.client.get("/admin/meter_types/").data)
+        for size in (50, 100, 200):
+            page = self.client.get(url, query_string={"size": size}).json
+            self.assertEqual(page["html"].count('class="actions"'), size)
+            self.assertEqual(page["total"], 213)
+            last = self.client.get(url + f"?mode=options&size={size}&page=999").json
+            self.assertEqual(last["page"], last["pages"])
+            self.assertEqual(len(last["options"]), 13)
+            self.assertEqual(last["options"][-1][1], "№ 213 · Type 212")
+        self.assertEqual(self.client.get(url + "?size=5000").status_code, 400)
+        self.assertEqual(self.client.get(url + "?q=Type+21&mode=options").json["total"], 3)
+
+    def test_guards(self):
+        self.assertEqual(self.client.get("/admin/alembic_version/").status_code, 404)
+        self.assertEqual(self.client.get("/admin/", environ_overrides={"REMOTE_ADDR": "192.0.2.1"}).status_code, 403)
+        self.assertEqual(self.client.post("/admin/pumps/new").status_code, 400)
+        for power in ("NaN", "1.2222", "10000000", ""):
+            response = self.post("/admin/boiler_models/new", brand="Модель", power=power)
+            self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.post("/admin/organizations/new", name="  ").status_code, 422)

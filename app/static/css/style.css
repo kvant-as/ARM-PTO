@@ -1,0 +1,62 @@
+* { box-sizing: border-box }
+body { margin: 0; background: #f4f7fa; color: #172f46; font: 16px/1.5 "Segoe UI", sans-serif }
+header { background: #14324b }
+nav, main, footer { width: min(94%, 1440px); margin: auto }
+nav, .bar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px }
+nav { padding: 18px 0; gap: 10px 24px }
+nav a { color: white; text-decoration: none }
+main { padding: 32px 0; min-height: 78vh }
+footer, .bar span, small { color: #506477 }
+footer { padding: 18px 0; border-top: 1px solid #d5dfe8 }
+a { color: #075e94; text-underline-offset: 3px }
+a:hover { text-decoration: underline }
+h1 { margin: 12px 0 24px; font-size: clamp(24px, 3vw, 34px); line-height: 1.2 }
+h2 { font-size: 19px; margin: 0 0 14px }
+.groups, .fields { display: grid; gap: 20px; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)) }
+section, .scroll { background: white; border: 1px solid #d9e3eb; border-radius: 12px; overflow-wrap: anywhere }
+section { padding: 22px }
+.table-link { display: block; padding: 10px 0; border-top: 1px solid #e4ebf0; text-decoration: none }
+.table-link::after { content: "›"; float: right }
+.bar { margin: 18px 0 }
+.bar h1 { margin: 0 auto 0 0 }
+.bar input { width: min(100%, 340px) }
+input, textarea, select, button, .button { font: inherit; border-radius: 7px; padding: 9px 13px }
+input, textarea, select { border: 1px solid #aebfce; width: 100%; background: white; color: inherit }
+label, small { display: block; margin: 5px 0 }
+.fields { max-width: 1060px }
+.fields > div { min-width: 0 }
+.relation { display: flex; gap: 6px }
+.relation select { min-width: 0 }
+.pager, .pager label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
+.pager { margin: 12px 0 }
+.pager input { flex: 1 1 170px; max-width: 340px; min-width: 0 }
+.pager select { width: auto }
+.pager button:disabled { background: #dce5eb; color: #536774; cursor: default }
+.pager .status { color: #506477 }
+.choice-pages { font-size: 14px; margin-top: 6px }
+.choice-pages summary { color: #075e94; cursor: pointer }
+.choice-pages .pager { background: #f4f7fa; border-radius: 8px; padding: 8px }
+.choice-pages .pager :is(input, select, button) { padding: 6px 9px }
+.add-related { font-size: 22px; line-height: 1; min-width: 44px }
+dialog { width: min(94%, 780px); max-height: 90vh; padding: 24px; border: 0; border-radius: 12px; color: inherit; background: #f4f7fa }
+dialog::backdrop { background: rgb(13 35 54 / 48%) }
+dialog .cancel { background: #506477 }
+button, .button { border: none; background: #006c69; color: white; cursor: pointer; text-decoration: none }
+button:hover, .button:hover { background: #005451 }
+.remove, .remove:hover { background: #ad2935 }
+.scroll { overflow: auto }
+table { border-collapse: collapse; width: 100%; text-align: left; font-size: 15px }
+td, th { padding: 12px; border-bottom: 1px solid #e1e9ee; min-width: 110px; max-width: 380px }
+th { background: #e7eff5 }
+td:first-child, th:first-child { min-width: 64px }
+td:last-child, th:last-child { position: sticky; right: 0; box-shadow: -2px 0 #e1e9ee }
+.actions { background: white; white-space: nowrap }
+.actions a + a { margin-left: 12px }
+tr:hover td { background: #f0f8fa }
+.message, p.error { background: #d7f3ec; padding: 12px; border-radius: 8px }
+.error, .danger { color: #ab2634 }
+p.error { background: #ffe8e9 }
+@media (max-width: 650px) {
+    td:last-child, th:last-child { position: static }
+    section { padding: 15px }
+}
