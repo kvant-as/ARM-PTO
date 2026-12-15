@@ -1,0 +1,72 @@
+{% extends "admin/dialog.html" if related or fragment else "admin/base.html" %}
+{% block scripts %}
+{{ super() }}
+<script src="{{ url_for('static', filename='js/related.js') }}"></script>
+{% endblock %}
+{% block panel %}
+{% if related %}
+<h2>Добавить запись · {{ titles[name] }}</h2>
+<p>Запись сохранится отдельно. Обязательные поля отмечены звёздочкой.</p>
+{% else %}
+<h1>{{ 'Запись № ' ~ row.id if row else 'Новая запись' }}</h1>
+<p>Звёздочкой отмечены обязательные поля.</p>
+{% endif %}
+{% if errors %}<p class="error" role="alert">{{ errors.get('form', 'Исправьте отмеченные поля.') }}</p>{% endif %}
+<form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="_token" value="{{ session.admin_token }}">
+    <section class="fields">
+    {% for c in columns %}
+        {% set kind = field_type(c) %}
+        {% set value = request.form.get(c.name, display(row.get(c.name))) %}
+        {% set required = not c.nullable and not (kind == 'file' and row) %}
+        <div>
+        <label for="{{ c.name }}">{{ labels[c.name] }}{{ ' *' if required }}</label>
+        {% set attrs %}id="{{ c.name }}" name="{{ c.name }}" {% if required %}required{% endif %}{% if c.type.length %} maxlength="{{ c.type.length }}"{% endif %}{% endset %}
+        {% if kind == 'select' %}
+            {% if c.foreign_keys %}
+            {% set target = (c.foreign_keys|first).column.table.name %}
+            <div class="relation">
+            {% endif %}
+            <select {{ attrs }}>
+                <option value="">Не выбрано</option>
+                {% for code, text in choices[c.name] %}
+                <option value="{{ code }}" {% if code == value %}selected{% endif %}>{{ text }}</option>
+                {% endfor %}
+            </select>
+            {% if c.foreign_keys %}
+                <button type="button" class="add-related"
+                        data-url="{{ url_for('admin.edit', name=target, related=1) }}"
+                        aria-label="Добавить запись · {{ titles[target] }}"
+                        title="Добавить запись · {{ titles[target] }}">+</button>
+            </div>
+            <details class="choice-pages" data-url="{{ url_for('admin.data', name=target, mode='options') }}">
+                <summary>Поиск и страницы <span class="summary-count"></span></summary>
+                {% include 'admin/pager.html' %}
+            </details>
+            {% endif %}
+        {% elif kind == 'textarea' %}
+            <textarea {{ attrs }} rows="4">{{ value }}</textarea>
+        {% elif kind == 'file' %}
+            <input type="file" {{ attrs }}>
+            {% if row %}<small><a href="{{ url_for('admin.download', key=row.id) }}">Скачать файл</a>. Для замены выберите новый.</small>{% endif %}
+        {% else %}
+            <input {{ attrs }} value="{{ value }}"
+              {% if kind == 'datetime-local' %}type="datetime-local" step="any"
+              {% elif kind == 'integer' %}inputmode="numeric"
+              {% elif kind == 'decimal' %}inputmode="decimal" placeholder="До {{ c.type.scale }} знаков после запятой"
+              {% else %}type="text"{% endif %}>
+        {% endif %}
+        {% if c.name in errors %}<small class="error">{{ errors[c.name] }}</small>{% endif %}
+        </div>
+    {% endfor %}
+    </section>
+    <div class="bar">
+        <button>Сохранить</button>
+        {% if related %}
+        <button type="button" class="cancel">Отмена</button>
+        {% else %}
+        <a href="{{ url_for('admin.records', name=name) }}">Отмена</a>
+        {% endif %}
+    </div>
+</form>
+{% endblock %}

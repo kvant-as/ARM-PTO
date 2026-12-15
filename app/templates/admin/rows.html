@@ -1,0 +1,29 @@
+{% if rows %}
+<div class="scroll">
+<table>
+<thead><tr>{% for c in columns %}<th>{{ labels[c.name] }}</th>{% endfor %}<th>Действия</th></tr></thead>
+<tbody>
+{% for row in rows %}
+<tr>
+    {% for c in columns %}
+    {% set value = row.get(c.name) %}
+    <td>
+        {% if field_type(c) == 'file' %}
+        <a href="{{ url_for('admin.download', key=row.id) }}">Скачать</a>
+        {% elif value is none %}—
+        {% elif value is boolean %}{{ 'Да' if value else 'Нет' }}
+        {% elif c.foreign_keys %}
+        <a href="{{ url_for('admin.edit', name=(c.foreign_keys|first).column.table.name, key=value) }}">№ {{ value }}</a>
+        {% else %}{{ value }}{% endif %}
+    </td>
+    {% endfor %}
+    <td class="actions">
+        <a href="{{ url_for('admin.edit', name=name, key=row.id) }}">Изменить</a>
+        <a class="danger" href="{{ url_for('admin.delete', name=name, key=row.id) }}">Удалить</a>
+    </td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}<p>{{ 'Ничего не найдено.' if q else 'В таблице пока нет записей.' }}</p>{% endif %}
