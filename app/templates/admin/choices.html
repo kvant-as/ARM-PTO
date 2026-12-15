@@ -1,0 +1,25 @@
+{% from "ui.html" import icon %}
+<template id="choice-template">
+    <div class="choice-popup" role="dialog" popover="manual">
+        <label class="search">
+            {{ icon('search', 18) }}
+            <input type="search" role="combobox" autocomplete="off" aria-autocomplete="list"
+                   aria-expanded="true" aria-controls="choice-options" placeholder="Поиск по названию или коду">
+        </label>
+        <div class="choice-status" role="status"></div>
+        <button type="button" class="retry" hidden>Повторить</button>
+        <div id="choice-options" role="listbox"></div>
+        <div class="choice-pages" hidden>
+            <select class="size" aria-label="Записей на странице">
+                {% for size in (50, 100, 200) %}<option>{{ size }}</option>{% endfor %}
+            </select>
+            <span class="range"></span>
+            <button type="button" class="prev" aria-label="Предыдущая страница">{{ icon('chevron', 16) }}</button>
+            <button type="button" class="next" aria-label="Следующая страница">{{ icon('chevron', 16) }}</button>
+        </div>
+        <div class="choice-actions">
+            <button type="button" class="add-related">{{ icon('plus', 18) }}Добавить запись</button>
+            <button type="button" class="clear-choice">Сбросить</button>
+        </div>
+    </div>
+</template>

@@ -1,7 +1,8 @@
+{% from "ui.html" import icon %}
 {% if rows %}
-<div class="scroll">
+<div class="scroll" tabindex="0" role="region" aria-label="{{ titles[name] }}">
 <table>
-<thead><tr>{% for c in columns %}<th>{{ labels[c.name] }}</th>{% endfor %}<th>Действия</th></tr></thead>
+<thead><tr>{% for c in columns %}<th scope="col">{{ labels[c.name] }}</th>{% endfor %}<th scope="col">Действия</th></tr></thead>
 <tbody>
 {% for row in rows %}
 <tr>
@@ -18,12 +19,12 @@
     </td>
     {% endfor %}
     <td class="actions">
-        <a href="{{ url_for('admin.edit', name=name, key=row.id) }}">Изменить</a>
-        <a class="danger" href="{{ url_for('admin.delete', name=name, key=row.id) }}">Удалить</a>
+        <a href="{{ url_for('admin.edit', name=name, key=row.id) }}" title="Изменить запись № {{ row.id }}">{{ icon('edit', 17) }}<span>Изменить</span></a>
+        <a class="danger" href="{{ url_for('admin.delete', name=name, key=row.id) }}" title="Удалить запись № {{ row.id }}">{{ icon('trash', 17) }}<span>Удалить</span></a>
     </td>
 </tr>
 {% endfor %}
 </tbody>
 </table>
 </div>
-{% else %}<p>{{ 'Ничего не найдено.' if q else 'В таблице пока нет записей.' }}</p>{% endif %}
+{% else %}<p class="empty">{{ icon('list', 27) }}{{ 'Ничего не найдено.' if q else 'В таблице пока нет записей.' }}</p>{% endif %}

@@ -40,6 +40,42 @@ TABLES = {
 
 TITLES = {key: title for group in TABLES.values() for key, title in group.items()}
 
+# Fields outside the named sections stay in the main group, including new columns.
+FORM_SECTIONS = {
+    "enterprises": {
+        "Адрес и контакты": ("postal_code", "locality", "address", "contact_person", "phone_numbers", "notes"),
+    },
+    "boiler_houses": {
+        "Оборудование": ("water_heater_model_id", "economizer_model_id", "deaerator_model_id",
+                         "fuel_oil_heater_model_id", "combustion_controller_model_id",
+                         "water_treatment_system_model_id"),
+        "Выработка и учёт": ("heat_output", "electricity_output", "connected_heat_load",
+                             "meters_heat_for_heating", "meters_heat_for_hot_water", "is_mini_chp", "notes"),
+    },
+    "boiler_units": {
+        "Тепловые характеристики": ("thermal_power_unit_id", "rated_thermal_power", "burner_id",
+                                    "primary_thermal_efficiency", "backup_thermal_efficiency"),
+        "Электрические характеристики": ("electrical_power_unit_id", "rated_electrical_power",
+                                         "primary_electrical_efficiency", "backup_electrical_efficiency"),
+    },
+    "pumps": {
+        "Характеристики": ("installed_power", "pump_count", "has_drive", "drive_count"),
+    },
+    "energy_resource_types": {
+        "Единицы измерения и пересчёт": ("unit", "standard_unit", "coal_equivalent_factor",
+                                         "standard_unit_conversion_factor"),
+    },
+}
+
+
+def form_sections(name, columns):
+    remaining = {column.name: column for column in columns}
+    groups = {}
+    for title, keys in FORM_SECTIONS.get(name, {}).items():
+        groups[title] = [remaining.pop(key) for key in keys]
+    return {"Основные сведения": list(remaining.values()), **groups}
+
+
 LABELS = {
     "id": "Код", "name": "Наименование", "brand": "Марка", "power": "Мощность",
     "content": "Файл", "notes": "Примечание", "address": "Адрес",

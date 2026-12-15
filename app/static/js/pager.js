@@ -1,4 +1,4 @@
-function setupPager(root, updateOptions) {
+function setupPager(root) {
     const pager = root.querySelector(".pager");
     const search = pager.querySelector("input");
     const size = pager.querySelector(".size");
@@ -7,11 +7,10 @@ function setupPager(root, updateOptions) {
     const status = pager.querySelector(".status");
     const position = pager.querySelector(".position");
     const results = root.querySelector(".results");
-    const summary = root.querySelector(".summary-count");
     const params = new URLSearchParams(location.search);
-    const saved = (!updateOptions && params.get("size")) || localStorage.getItem("adminPageSize");
+    const saved = params.get("size") || preferences.read("adminPageSize");
     size.value = ["50", "100", "200"].includes(saved) ? saved : "50";
-    if (!updateOptions) search.value = params.get("q") || "";
+    search.value = params.get("q") || "";
 
     let controller;
     let page = 1;
@@ -26,9 +25,8 @@ function setupPager(root, updateOptions) {
         url.searchParams.set("page", requestedPage);
         if (text) url.searchParams.set("q", text);
         status.textContent = "Загрузка…";
-        if (summary) summary.textContent = "· загрузка…";
         prev.disabled = next.disabled = true;
-        if (results) results.inert = true;
+        results.inert = true;
         try {
             const response = await fetch(url, {signal});
             if (!response.ok) throw new Error();
@@ -36,26 +34,20 @@ function setupPager(root, updateOptions) {
             if (signal.aborted) return;
             page = data.page;
             query = text;
-            if (updateOptions) {
-                updateOptions(data.options);
-            } else {
-                results.innerHTML = data.html;
-                url.searchParams.set("page", page);
-                history.replaceState(null, "", location.pathname + url.search);
-            }
+            results.innerHTML = data.html;
+            url.searchParams.set("page", page);
+            history.replaceState(null, "", location.pathname + url.search);
             position.textContent = page + " из " + data.pages;
             status.textContent = "Записей — " + data.total;
-            if (summary) summary.textContent = "· " + position.textContent + " (" + data.total + ")";
             prev.disabled = page <= 1;
             next.disabled = page >= data.pages;
         } catch (error) {
             if (signal.aborted) return;
             status.textContent = "Ошибка загрузки. Нажмите «Найти» для повтора.";
-            if (summary) summary.textContent = "· ошибка загрузки";
             position.textContent = "";
-            if (results) results.replaceChildren();
+            results.replaceChildren();
         } finally {
-            if (results && !signal.aborted) results.inert = false;
+            if (!signal.aborted) results.inert = false;
         }
     }
 
@@ -70,11 +62,10 @@ function setupPager(root, updateOptions) {
     };
     search.oninput = () => { if (!search.value) load(1); };
     size.onchange = () => {
-        localStorage.setItem("adminPageSize", size.value);
+        preferences.save("adminPageSize", size.value);
         load(1);
     };
-    load(updateOptions ? 1 : params.get("page") || 1);
-    return () => load(page);
+    load(params.get("page") || 1);
 }
 
 const records = document.querySelector("#records");

@@ -2,10 +2,10 @@
 {% block panel %}
 <div class="bar">
     <h1>{{ titles[name] }}</h1>
-    <a class="button" href="{{ url_for('admin.edit', name=name) }}">+ Добавить запись</a>
+    <a class="button primary glass" href="{{ url_for('admin.edit', name=name) }}">{{ icon('plus') }}Добавить запись</a>
 </div>
-<div id="records" data-url="{{ url_for('admin.data', name=name) }}">
+<div id="records" data-table="{{ name }}" data-url="{{ url_for('admin.data', name=name) }}">
     {% include 'admin/pager.html' %}
-    <div class="results"></div>
+    <div class="results surface"></div>
 </div>
 {% endblock %}

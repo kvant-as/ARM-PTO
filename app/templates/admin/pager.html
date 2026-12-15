@@ -1,13 +1,16 @@
-<div class="pager">
-    <input type="search" placeholder="Поиск по полям" aria-label="Поиск по полям">
-    <button type="button" class="find">Найти</button>
+{% from "ui.html" import icon, search %}
+<div class="pager glass">
+    {{ search('Поиск по полям') }}
+    <button type="button" class="find button">Найти</button>
+    <span class="status" role="status"></span>
     <label>На странице
         <select class="size">
             {% for size in (50, 100, 200) %}<option>{{ size }}</option>{% endfor %}
         </select>
     </label>
-    <button type="button" class="prev" aria-label="Предыдущая страница" disabled>←</button>
-    <span class="position"></span>
-    <button type="button" class="next" aria-label="Следующая страница" disabled>→</button>
-    <span class="status" role="status"></span>
+    <div class="steps">
+        <button type="button" class="prev button" aria-label="Предыдущая страница" disabled>{{ icon('chevron', 17) }}</button>
+        <span class="position"></span>
+        <button type="button" class="next button" aria-label="Следующая страница" disabled>{{ icon('chevron', 17) }}</button>
+    </div>
 </div>

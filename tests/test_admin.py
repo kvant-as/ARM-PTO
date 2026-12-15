@@ -29,17 +29,30 @@ class AdminTest(unittest.TestCase):
     def post(self, url, **fields):
         return self.client.post(url, data={"_token": self.token, **fields})
 
+    def test_workspace_catalog(self):
+        page = self.client.get("/").get_data(as_text=True)
+        for name, title in TITLES.items():
+            self.assertIn(f'href="/admin/{name}/"', page)
+            self.assertIn(f'data-label="{title}"', page)
+        self.assertIn("АРМ ПТО", self.client.get("/about").get_data(as_text=True))
+        remote = self.client.get("/", environ_overrides={"REMOTE_ADDR": "192.0.2.1"})
+        self.assertEqual(remote.status_code, 200)
+        self.assertNotIn(b'data-table=', remote.data)
+
     def test_all_tables(self):
         self.assertEqual(set(db.metadata.tables), set(TITLES))
         for table in db.metadata.sorted_tables:
             with self.subTest(table=table.name):
                 path = f"/admin/{table.name}/"
-                self.assertEqual(self.client.get(path + "new").status_code, 200)
+                form = self.client.get(path + "new")
+                self.assertEqual(form.status_code, 200)
+                html = form.get_data(as_text=True)
                 data = {}
                 for c in table.c:
                     self.assertIn(c.name, LABELS)
                     if c.identity:
                         continue
+                    self.assertEqual(html.count(f'name="{c.name}"'), 1)
                     if isinstance(c.type, sa.LargeBinary):
                         value = (BytesIO(b"first"), "original.bin")
                     elif isinstance(c.type, sa.DateTime):
@@ -77,10 +90,14 @@ class AdminTest(unittest.TestCase):
     def test_related_records(self):
         page = self.client.get("/admin/meters/new")
         self.assertIn(b'data-url="/admin/meter_models/new?related=1"', page.data)
+        self.assertEqual(page.data.count(b'class="add-related"'), 1)
+        self.assertEqual(page.data.count(b'class="choice-trigger"'), 2)
         url = "/admin/meter_models/new?related=1"
         dialog = self.client.get(url)
         self.assertIn(b'data-url="/admin/meter_types/new?related=1"', dialog.data)
         self.assertNotIn(b"<nav>", dialog.data)
+        self.assertNotIn(b'class="add-related"', dialog.data)
+        self.assertNotIn(b'class="pager', dialog.data)
         invalid = self.post(url, brand="Модель")
         self.assertEqual(invalid.status_code, 422)
         self.assertIn('value="Модель"', invalid.get_data(as_text=True))
@@ -92,6 +109,22 @@ class AdminTest(unittest.TestCase):
         self.assertNotIn(model.json["label"], self.client.get("/admin/meters/new").get_data(as_text=True))
         self.assertEqual(self.client.get("/admin/meter_models/data?mode=options").json["options"],
                          [["1", model.json["label"]]])
+
+    def test_choice_search(self):
+        types = db.metadata.tables["meter_types"]
+        db.session.execute(types.insert(), [{"name": "Счётчик тепла"}, {"name": "Счетчик воды"},
+                                            {"name": "Расходомер 10%"}, {"name": "Счётчик № 1"}])
+        db.session.commit()
+
+        def find(query):
+            response = self.client.get("/admin/meter_types/data", query_string={"mode": "options", "q": query})
+            return [code for code, _ in response.json["options"]]
+
+        self.assertEqual(find("сЧетЧик теп"), ["1"])
+        self.assertEqual(find("№ 2"), ["2"])
+        self.assertEqual(find("№ 1 · Счётчик тепла"), ["1"])
+        self.assertEqual(find("%"), ["3"])
+        self.assertEqual(find("неизвестный"), [])
 
     def test_pagination(self):
         types = db.metadata.tables["meter_types"]
