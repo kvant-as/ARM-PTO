@@ -139,7 +139,8 @@ nav a, .segmented button, .button, .filter-chip {
     justify-content: center;
     transition: transform var(--spring), background-color .22s, color .22s, box-shadow .22s;
 }
-nav a { padding: 11px 20px; color: inherit; letter-spacing: -.015em }
+nav a { padding: 11px 16px; color: inherit; letter-spacing: -.015em; white-space: nowrap }
+.nav-short { display: none }
 nav a[aria-current], .segmented [aria-pressed=true] {
     color: var(--accent);
     background: var(--selected);
@@ -653,7 +654,7 @@ button:not(:disabled):active, .button:active, nav a:active { transform: scale(.9
 
 @media (max-width: 1160px) {
     :root { --width: 94%; --gap: 14px }
-    nav a { padding-inline: 14px }
+    nav a { padding-inline: 10px }
     .section-card { padding: 17px }
     .jump { top: 15px; right: 15px }
 }
@@ -677,6 +678,9 @@ button:not(:disabled):active, .button:active, nav a:active { transform: scale(.9
     .actions a { width: 30px; justify-content: center }
     .actions a + a { margin-left: 5px }
     .scroll td.actions, .scroll th:last-child { min-width: 100px; padding-inline: 12px }
+}
+@media (806px <= width <= 930px), (601px <= width <= 700px) {
+    nav a .icon { display: none }
 }
 @media (max-width: 805px) {
     :root { --width: calc(100% - 32px); --round: 20px; --head: 130px }
@@ -710,7 +714,9 @@ button:not(:disabled):active, .button:active, nav a:active { transform: scale(.9
     :root { --gap: 12px }
     body::before { background-position: 64% top; background-size: auto, auto, 970px 100% }
     nav { gap: 0; justify-content: space-between }
-    nav a { flex-direction: column; font-size: 12px; gap: 3px; padding: 6px 12px; border-radius: 17px; flex: 1 0 auto }
+    nav a { flex-direction: column; font-size: 12px; gap: 3px; padding: 6px 4px; border-radius: 17px; flex: 1 0 auto }
+    nav a:has(.nav-short) span:first-of-type { display: none }
+    .nav-short { display: inline }
     .headline h1 { font-size: clamp(23px, 7vw, 32px) }
     .section-card { padding: 14px }
     .section-card strong { font-size: 15px; margin-top: 8px; margin-bottom: auto }

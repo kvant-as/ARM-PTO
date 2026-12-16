@@ -22,10 +22,16 @@
             <img src="{{ url_for('static', filename='img/mark.svg') }}" width="39" height="39" alt="">АРМ ПТО
         </a>
         <nav aria-label="Основная навигация">
-            {% for endpoint, label, symbol in [('home.index', 'Главная', 'home'), ('admin.index', 'Администрирование', 'settings'), ('home.about', 'О приложении', 'info')] %}
-            <a href="{{ url_for(endpoint) }}"
+            {% for endpoint, label, symbol, short in [
+                ('home.index', 'Главная', 'home', ''),
+                ('facilities.index', 'Технологические объекты', 'factory', 'Объекты'),
+                ('admin.index', 'Администрирование', 'settings', 'Управление'),
+                ('home.about', 'О приложении', 'info', '')
+            ] %}
+            <a href="{{ url_for(endpoint) }}" aria-label="{{ label }}"
                {% if request.endpoint == endpoint or (request.blueprint == 'admin' and endpoint == 'admin.index') %}aria-current="page"{% endif %}>
                 {{ icon(symbol, 19) }}<span>{{ label }}</span>
+                {% if short %}<span class="nav-short">{{ short }}</span>{% endif %}
             </a>
             {% endfor %}
         </nav>

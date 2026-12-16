@@ -10,10 +10,10 @@
 
     // Each column shares a vertical axis. Leave gaps for the fan of links around boiler houses.
     const layout = [
-        ['enterprises', 'installation_locations', 'combustion_controller_models',
+        ['agencies', 'territories', 'installation_locations', 'combustion_controller_models',
          'deaerator_models', 'economizer_models', 'fuel_oil_heater_models',
          'water_heater_models', 'water_treatment_system_models'],
-        [null, null, null, 'boiler_houses', null, null, 'boiler_models', 'boiler_types'],
+        [null, 'enterprises', null, 'boiler_houses', null, null, 'boiler_models', 'boiler_types'],
         ['heat_network_segments', null, 'pumps', null, 'meters', null, 'boiler_units',
          null, 'energy_types'],
         ['installation_types', 'insulation_types', 'pump_models', 'pump_types',

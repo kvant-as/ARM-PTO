@@ -153,6 +153,12 @@ class AdminTest(unittest.TestCase):
         self.assertIn('title="№ 1">Счётчик &lt;А&gt;</a>', result["html"])
 
     def test_boiler_unit_options(self):
+        self.post("/admin/agencies/new", id="1", number="1", name="Ведомство",
+                  use_short_name="0")
+        self.post("/admin/territories/new", id="1", name="Территория", number="1",
+                  city_code="1", district_code="1", secondary_city_code="1",
+                  secondary_district_code="1", is_regionally_subordinate="0",
+                  tracks_thermal_energy="0")
         self.post("/admin/enterprises/new", id="1", name="Тест", is_selected="1",
                   territory_id="1", agency_id="1")
         self.post("/admin/boiler_houses/new", enterprise_id="1", name="Озёрная")

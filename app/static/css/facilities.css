@@ -1,0 +1,125 @@
+@media (width > 760px) {
+    main {
+        display: flex;
+        flex-direction: column;
+        width: 96%;
+        padding-top: 24px;
+    }
+    .bar { margin-bottom: 18px }
+    footer { padding-block: 16px }
+}
+.facilities {
+    display: grid;
+    grid-template-columns: clamp(290px, 27%, 420px) minmax(0, 1fr);
+    gap: var(--gap);
+    flex: 1;
+    min-height: 440px;
+}
+.facilities aside, .facility-content { display: flex; flex-direction: column; min-width: 0 }
+.enterprise-filters { padding: 20px; display: grid; gap: 14px; border-bottom: 1px solid var(--line) }
+.enterprise-filters h2, .enterprise-switch { display: flex; align-items: center; justify-content: space-between }
+#enterprise-count, .enterprise-list small {
+    font-size: 13px;
+    font-weight: 550;
+    color: var(--muted);
+    background: var(--control);
+    border-radius: var(--pill);
+    padding: 2px 8px;
+}
+.enterprise-switch { cursor: pointer; font-size: 14px }
+#show-all {
+    appearance: none;
+    margin: 0;
+    padding: 3px;
+    width: 42px;
+    border: 0;
+    border-radius: var(--pill);
+    cursor: pointer;
+    background: light-dark(#a6b1c2, #526178);
+    transition: background .2s;
+}
+#show-all::before {
+    content: "";
+    display: block;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 1px 3px #14244140;
+    transition: translate .2s;
+}
+#show-all:checked { background: #0876e9 }
+#show-all:checked::before { translate: 18px }
+.enterprise-list {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 8px 10px 16px;
+    margin-bottom: 8px;
+    font-size: 14px;
+}
+.enterprise-list summary, .boiler-houses button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 11px 10px;
+    border-radius: var(--small);
+    cursor: pointer;
+    line-height: 1.35;
+}
+.enterprise-list summary { font-weight: 550; list-style: none }
+.enterprise-list summary::-webkit-details-marker { display: none }
+.enterprise-list small { margin-left: auto }
+.enterprise-list summary .icon { color: var(--muted); transition: rotate .2s }
+.enterprise-list details[open] summary .icon { rotate: 90deg; color: var(--accent) }
+.boiler-houses { margin: 2px 0 8px 18px; padding-left: 8px; border-left: 1px solid var(--line) }
+.boiler-houses button { width: 100%; text-align: left; color: var(--muted) }
+.enterprise-list summary:hover, .boiler-houses button:hover, .house-tabs button:hover { background: var(--control) }
+.boiler-houses button[aria-current] { background: var(--hover); color: var(--accent); font-weight: 600 }
+.enterprise-list p { color: var(--muted); padding: 10px }
+#load-more { margin: 10px auto 0 }
+.facility-placeholder {
+    margin: auto;
+    padding: 32px var(--pad);
+    text-align: center;
+    max-width: 380px;
+}
+.facility-placeholder .badge { margin: 0 auto 18px }
+.facility-placeholder p { margin-top: 8px; color: var(--muted) }
+.house-title { display: flex; align-items: center; gap: 14px; padding: var(--pad) }
+.house-title p { color: var(--muted); font-size: 14px; margin-bottom: 3px }
+.house-title h2 { font-size: 23px }
+.house-title .mini { width: 46px; height: 46px; border-radius: 14px }
+.house-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.15fr 1.9fr;
+    gap: 4px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--line);
+}
+.house-tabs button {
+    padding: 12px 6px;
+    font-size: 14px;
+    font-weight: 550;
+    line-height: 1.35;
+    color: var(--muted);
+    border-radius: var(--small) var(--small) 0 0;
+    text-wrap: balance;
+}
+.house-tabs [aria-selected=true] { color: var(--accent); box-shadow: inset 0 -3px var(--accent) }
+@media (max-width: 1130px) {
+    .house-tabs { grid-template-columns: 1fr 1.25fr; padding: 0 12px 12px }
+    .house-tabs button { border-radius: var(--small) }
+    .house-tabs [aria-selected=true] { background: var(--hover); box-shadow: none }
+}
+@media (max-width: 760px) {
+    .facilities { grid-template-columns: minmax(0, 1fr) }
+    .enterprise-filters { padding: 14px 16px; gap: 10px }
+    .enterprise-list { flex: auto; max-height: 34dvh }
+    .house-title h2 { font-size: 20px }
+}
+@media (max-width: 500px) {
+    .house-tabs { grid-template-columns: 1fr }
+    .house-tabs button { padding: 10px; text-align: left; text-wrap: wrap }
+}

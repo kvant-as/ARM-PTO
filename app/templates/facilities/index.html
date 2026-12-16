@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "ui.html" import search %}
+{% block title %}Технологические объекты · АРМ ПТО{% endblock %}
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/facilities.css') }}">
+{% endblock %}
+{% block content %}
+<div class="bar"><h1>Технологические объекты</h1></div>
+<div class="facilities">
+    <aside class="surface" aria-labelledby="enterprises-title">
+        <div class="enterprise-filters">
+            <h2 id="enterprises-title">Предприятия <span id="enterprise-count">{{ total }}</span></h2>
+            <label class="enterprise-switch">
+                Все предприятия
+                <input type="checkbox" role="switch" id="show-all" autocomplete="off">
+            </label>
+            {{ search('Поиск по предприятиям') }}
+        </div>
+        <div class="enterprise-list">
+            <div id="enterprise-tree" data-url="{{ url_for('facilities.enterprises') }}">
+                {% include "facilities/tree.html" %}
+            </div>
+            <p role="status" {% if total %}hidden{% endif %}>Нет предприятий с котельными</p>
+            <button type="button" class="button" id="load-more" {% if total <= enterprises|length %}hidden{% endif %}>
+                Показать ещё
+            </button>
+        </div>
+    </aside>
+    <section class="surface facility-content" aria-label="Котельная">
+        <div class="facility-placeholder" id="choose-house">
+            <span class="badge color-0">{{ icon('factory', 30) }}</span>
+            <h2>Выберите котельную</h2>
+            <p>Раскройте предприятие и выберите котельную из списка.</p>
+        </div>
+        <div id="house" hidden>
+            <div class="house-title" aria-live="polite">
+                <span class="mini color-0">{{ icon('factory', 24) }}</span>
+                <div><p></p><h2></h2></div>
+            </div>
+            {% set tabs = [
+                ('general', 'Общие сведения'),
+                ('units', 'Котлоагрегаты'),
+                ('equipment', 'Оборудование котельной'),
+                ('auxiliary', 'Котельно-вспомогательное и прочее оборудование')
+            ] %}
+            <div class="house-tabs" role="tablist" aria-label="Разделы котельной">
+                {% for key, label in tabs %}
+                <button type="button" role="tab" id="tab-{{ key }}" aria-controls="panel-{{ key }}"
+                        aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}">
+                    {{ label }}
+                </button>
+                {% endfor %}
+            </div>
+            {% for key, label in tabs %}
+            <div role="tabpanel" id="panel-{{ key }}" aria-labelledby="tab-{{ key }}" tabindex="0" {% if not loop.first %}hidden{% endif %}>
+                <p class="empty">{{ icon('document', 28) }}Данные раздела пока недоступны</p>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/facilities.js') }}"></script>
+{% endblock %}

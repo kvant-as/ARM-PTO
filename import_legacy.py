@@ -71,6 +71,13 @@ SOURCES = {
         "id", "name", "is_selected", "territory_id", "agency_id", "bank_details",
         "postal_code", "locality", "address", "contact_person", "phone_numbers", "notes",
     )),
+    "agencies": ("tabЦПТЭР_СправВедомств", (
+        "id", "number", "name", "short_name", "use_short_name", "is_selected", "min_s",
+    )),
+    "territories": ("tabЦПТЭР_СправТерриторий", (
+        "id", "city_code", "district_code", "secondary_city_code", "secondary_district_code",
+        "name", "number", "is_regionally_subordinate", "tracks_thermal_energy",
+    )),
 }
 
 

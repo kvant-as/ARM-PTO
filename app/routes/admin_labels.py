@@ -26,6 +26,8 @@ TABLES = {
         "water_treatment_system_models": "Системы водоподготовки",
     },
     "Справочники": {
+        "agencies": "Ведомства",
+        "territories": "Территории",
         "boiler_types": "Типы котлов",
         "energy_resource_types": "Виды энергоресурсов",
         "energy_types": "Виды энергии",
@@ -77,6 +79,11 @@ def form_sections(name, columns):
 
 
 LABELS = {
+    "short_name": "Краткое название", "use_short_name": "Выводить краткое название",
+    "min_s": "Min_S", "city_code": "Код города", "district_code": "Код района",
+    "secondary_city_code": "Дополнительный код города",
+    "secondary_district_code": "Дополнительный код района",
+    "is_regionally_subordinate": "Областное подчинение", "tracks_thermal_energy": "Учёт тепловой энергии",
     "id": "Код", "name": "Наименование", "brand": "Марка", "power": "Мощность",
     "content": "Файл", "notes": "Примечание", "address": "Адрес",
     "is_selected": "Выбрано", "territory_id": "Код территории",
