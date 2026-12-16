@@ -27,6 +27,10 @@ def is_local_request():
 def protect_admin():
     if not is_local_request():
         abort(403, "Администрирование доступно только на локальном компьютере.")
+    protect_forms()
+
+
+def protect_forms():
     if request.method == "POST":
         token = session.get("admin_token")
         if not token or not secrets.compare_digest(token.encode(), request.form.get("_token", "").encode()):

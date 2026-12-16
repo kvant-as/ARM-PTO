@@ -13,14 +13,47 @@ const generalPanel = document.querySelector("#panel-general");
 const generalInfo = document.querySelector("#general-info");
 const generalStatus = document.querySelector("#general-status");
 const retry = generalStatus.querySelector("button");
+const actions = document.querySelector(".house-actions");
+const addHouse = document.querySelector("#add-house");
+const deleteHouse = document.querySelector("#delete-house");
+const deleteDialog = document.querySelector("#delete-house-dialog");
+const saveHouse = document.querySelector("#save-house");
+const refreshHouse = document.querySelector("#refresh-house");
+const actionStatus = document.querySelector("#action-status");
 
 let generalRequest;
 let selectedUrl;
 let selectedWithoutHouses = false;
+let dirty = false;
+let writing = false;
+
+function notifyAction(text = "", error = false) {
+    actionStatus.textContent = text;
+    actionStatus.classList.toggle("error", error);
+    actionStatus.hidden = !text;
+}
+
+function canDiscard() {
+    return !dirty || confirm("Отменить несохранённые изменения котельной?");
+}
+
+generalInfo.addEventListener("input", event => {
+    dirty = true;
+    event.target.removeAttribute("aria-invalid");
+    notifyAction();
+});
+window.addEventListener("beforeunload", event => {
+    if (dirty || writing) {
+        event.preventDefault();
+        event.returnValue = true;
+    }
+});
+
 async function loadGeneral(url) {
     generalRequest?.abort();
     generalRequest = new AbortController();
     const {signal} = generalRequest;
+    addHouse.disabled = true;
     generalInfo.replaceChildren();
     generalPanel.scrollTop = 0;
     generalStatus.hidden = false;
@@ -32,10 +65,22 @@ async function loadGeneral(url) {
         const html = await response.text();
         if (signal.aborted) return;
         generalInfo.innerHTML = html;
-        const miniChp = generalInfo.querySelector('[name="is_mini_chp"]');
-        if (miniChp) {
+        addHouse.disabled = false;
+        const form = generalInfo.querySelector("form");
+        if (form) {
+            form.onsubmit = event => {
+                event.preventDefault();
+                saveHouse.click();
+            };
+            if (form.dataset.delete) {
+                title.querySelector("h2").textContent = form.elements.namedItem("name").value;
+                title.querySelector("p").textContent = generalInfo.querySelector(".enterprise-info dd").textContent;
+            } else {
+                form.elements.namedItem("name").focus();
+            }
+            const miniChp = form.elements.is_mini_chp;
             miniChp.indeterminate = miniChp.hasAttribute("data-unknown");
-            const electricity = generalInfo.querySelector('[name="electricity_output"]');
+            const electricity = form.elements.electricity_output;
             miniChp.onchange = () => {
                 electricity.disabled = !miniChp.checked;
                 electricity.closest("label").hidden = !miniChp.checked;
@@ -80,27 +125,46 @@ function highlightObject(button) {
     button?.setAttribute("aria-current", "true");
 }
 
+function showObject(url, kind, withoutHouses = false) {
+    selectedUrl = url;
+    selectedWithoutHouses = withoutHouses;
+    dirty = false;
+    notifyAction();
+    addHouse.hidden = kind !== "enterprise" && kind !== "house";
+    deleteHouse.hidden = kind !== "house";
+    placeholder.hidden = !!url;
+    house.hidden = !url;
+    if (!url) {
+        generalRequest?.abort();
+        generalInfo.replaceChildren();
+        return;
+    }
+    const isHouse = kind === "house";
+    title.hidden = tabList.hidden = !isHouse;
+    generalPanel.setAttribute("role", isHouse ? "tabpanel" : "region");
+    generalPanel.setAttribute("aria-labelledby", isHouse ? "tab-general" : "enterprise-heading");
+    selectTab(tabs[0]);
+    return loadGeneral(url);
+}
+
 tree.onclick = event => {
     const button = event.target.closest("[data-general]");
     if (!button) return;
     const enterprise = button.closest("details");
     const isEnterprise = button.matches("summary");
-    highlightObject(button);
     if (selectedUrl !== button.dataset.general) {
-        selectedUrl = button.dataset.general;
-        selectedWithoutHouses = isEnterprise && !enterprise.querySelector("[data-house]");
-        title.hidden = tabList.hidden = isEnterprise;
-        generalPanel.setAttribute("role", isEnterprise ? "region" : "tabpanel");
-        generalPanel.setAttribute("aria-labelledby", isEnterprise ? "enterprise-heading" : "tab-general");
+        if (!canDiscard()) {
+            event.preventDefault();
+            return;
+        }
         if (!isEnterprise) {
             title.querySelector("p").textContent = enterprise.querySelector("summary span").textContent;
             title.querySelector("h2").textContent = button.querySelector("span").textContent;
         }
-        selectTab(tabs[0]);
-        loadGeneral(selectedUrl);
+        showObject(button.dataset.general, isEnterprise ? "enterprise" : "house",
+            isEnterprise && !enterprise.querySelector("[data-house]"));
     }
-    placeholder.hidden = true;
-    house.hidden = false;
+    highlightObject(button);
     if (matchMedia("(max-width: 760px)").matches && (!isEnterprise || selectedWithoutHouses)) {
         house.scrollIntoView({block: "nearest"});
     }
@@ -108,13 +172,14 @@ tree.onclick = event => {
 
 let pending;
 let debounce;
-async function loadTree(append = false) {
+async function loadTree(append = false, restore = false) {
     clearTimeout(debounce);
     pending?.abort();
     pending = new AbortController();
     const {signal} = pending;
     const offset = append ? tree.childElementCount : 0;
     const params = new URLSearchParams({q: search.value.trim(), all: showAll.checked ? 1 : 0, offset});
+    if (restore) params.set("limit", tree.childElementCount);
     more.disabled = true;
     message.hidden = true;
     tree.inert = !append;
@@ -123,11 +188,17 @@ async function loadTree(append = false) {
         if (!response.ok) throw new Error();
         const {html, total} = await response.json();
         if (signal.aborted) return;
+        const scroll = restore ? tree.parentElement.scrollTop : 0;
         if (!append) {
-            tree.replaceChildren();
-            tree.parentElement.scrollTop = 0;
+            const expanded = restore ? [...tree.querySelectorAll("details[open]")].map(el => el.dataset.enterprise) : [];
+            tree.innerHTML = html;
+            for (const id of expanded) {
+                const item = tree.querySelector(`[data-enterprise="${id}"]`);
+                if (item) item.open = true;
+            }
+        } else {
+            tree.insertAdjacentHTML("beforeend", html);
         }
-        tree.insertAdjacentHTML("beforeend", html);
         count.textContent = total;
         more.hidden = tree.childElementCount >= total;
         more.textContent = "Показать ещё";
@@ -137,12 +208,13 @@ async function loadTree(append = false) {
             message.hidden = false;
         }
         if (selectedUrl) {
-            const active = tree.querySelector(`[data-general="${CSS.escape(selectedUrl)}"]`);
+            const active = tree.querySelector(`[data-general="${CSS.escape(selectedUrl.split("?")[0])}"]`);
             if (active && !active.hasAttribute("aria-current")) {
                 highlightObject(active);
                 if (active.matches("[data-house]")) active.closest("details").open = true;
             }
         }
+        if (!append) tree.parentElement.scrollTop = scroll;
     } catch (error) {
         if (signal.aborted) return;
         if (!append) {
@@ -163,11 +235,11 @@ async function loadTree(append = false) {
 more.onclick = () => loadTree(true);
 showAll.onchange = () => {
     if (!showAll.checked && selectedWithoutHouses) {
-        generalRequest?.abort();
-        selectedUrl = null;
-        selectedWithoutHouses = false;
-        house.hidden = true;
-        placeholder.hidden = false;
+        if (!canDiscard()) {
+            showAll.checked = true;
+            return;
+        }
+        showObject(null);
     }
     loadTree();
 };
@@ -176,4 +248,98 @@ search.oninput = () => {
     pending?.abort();
     more.disabled = true;
     debounce = setTimeout(loadTree, 200);
+};
+
+addHouse.onclick = () => {
+    const url = generalInfo.querySelector("[data-new-house]")?.dataset.newHouse;
+    if (!url || !canDiscard()) return;
+    const parent = tree.querySelector(`summary[data-general="${CSS.escape(url.split("?")[0])}"]`);
+    highlightObject(parent);
+    showObject(url, "new", selectedWithoutHouses);
+};
+
+refreshHouse.onclick = async () => {
+    if (!canDiscard()) return;
+    dirty = false;
+    notifyAction();
+    loadTree(false, true);
+    if (selectedUrl) await loadGeneral(selectedUrl);
+};
+
+async function writeHouse(form, deleting) {
+    if (writing) return;
+    const data = new FormData(form);
+    const miniChp = form.elements.is_mini_chp;
+    data.set("is_mini_chp", miniChp.indeterminate ? "" : miniChp.checked ? "1" : "0");
+    // Keep untouched legacy strings, including the distinction between blank and null.
+    if (form.dataset.delete) {
+        for (const field of form.querySelectorAll("input:not([type]), textarea")) {
+            if (field.value === field.defaultValue) data.delete(field.name);
+        }
+    }
+    writing = true;
+    actions.inert = true;
+    document.querySelector(".facilities").inert = true;
+    notifyAction(deleting ? "Удаление…" : "Сохранение…");
+    try {
+        const response = await fetch(deleting ? form.dataset.delete : form.action, {method: "POST", body: data});
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            const field = form.elements.namedItem(result.field);
+            if (field) {
+                selectTab(tabs[0]);
+                field.setAttribute("aria-invalid", "true");
+                requestAnimationFrame(() => field.focus());
+            }
+            const fallback = response.status === 404 ? "Запись не найдена. Обновите список."
+                : response.status === 400 ? "Обновите страницу и повторите действие." : "Не удалось изменить запись.";
+            notifyAction(result.message || fallback, true);
+            return;
+        }
+        if (!result.url) throw new Error();
+        dirty = false;
+        if (deleting) {
+            if (!showAll.checked && !result.has_houses) showObject(null);
+            else showObject(result.url, "enterprise", !result.has_houses);
+        } else {
+            title.querySelector("h2").textContent = result.name;
+            title.querySelector("p").textContent = generalInfo.querySelector(".enterprise-info dd").textContent;
+            showObject(result.url, "house");
+        }
+        notifyAction(result.message);
+        loadTree(false, true);
+    } catch (error) {
+        notifyAction("Не удалось подтвердить результат. Обновите данные перед повтором.", true);
+    } finally {
+        writing = false;
+        actions.inert = false;
+        document.querySelector(".facilities").inert = false;
+    }
+}
+
+saveHouse.onclick = () => {
+    const form = generalInfo.querySelector("form");
+    if (!form) {
+        notifyAction("Для сохранения выберите котельную или добавьте новую.");
+        return;
+    }
+    if (!form.checkValidity()) {
+        selectTab(tabs[0]);
+        form.reportValidity();
+        return;
+    }
+    writeHouse(form, false);
+};
+
+deleteHouse.onclick = () => {
+    const form = generalInfo.querySelector("form[data-delete]");
+    if (!form || writing) return;
+    deleteDialog.querySelector("#delete-name").textContent = title.querySelector("h2").textContent;
+    deleteDialog.querySelector("#delete-code").textContent = form.dataset.id;
+    deleteDialog.querySelector("#delete-enterprise").textContent = title.querySelector("p").textContent;
+    deleteDialog.querySelector(".remove").onclick = () => {
+        deleteDialog.close();
+        if (form.isConnected) writeHouse(form, true);
+    };
+    deleteDialog.showModal();
 };

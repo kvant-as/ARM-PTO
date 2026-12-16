@@ -1,22 +1,35 @@
 from collections import defaultdict
+from hashlib import sha256
 
 import sqlalchemy as sa
-from flask import Blueprint, abort, render_template, request
+from flask import Blueprint, abort, render_template, request, url_for
+from sqlalchemy.exc import DataError, IntegrityError
 
 from app.extensions import db
 from app.models import Agency, BoilerHouse, Enterprise, Territory
-from app.routes.admin import is_local_request, private_response, search_options
+from app.routes.admin import is_local_request, parse_value, private_response, protect_forms, search_options
 
 
 facilities_bp = Blueprint("facilities", __name__, url_prefix="/facilities")
 facilities_bp.after_request(private_response)
 PAGE_SIZE = 100
+HOUSE_FIELDS = {
+    "name": "Название",
+    "address": "Адрес",
+    "registration_number": "Регистрационный номер",
+    "is_mini_chp": "Мини-ТЭЦ",
+    "heat_output": "Производительность по ТЭ",
+    "electricity_output": "Производительность по ЭЭ",
+    "connected_heat_load": "Присоединённая тепловая нагрузка",
+    "notes": "Примечания",
+}
 
 
 @facilities_bp.before_request
 def protect_facilities():
     if not is_local_request():
         abort(403, "Технологические объекты доступны только на локальном компьютере.")
+    protect_forms()
 
 
 def tree_match(model, query):
@@ -33,7 +46,7 @@ def tree_match(model, query):
     return condition
 
 
-def enterprise_tree(show_all=False, query="", offset=0):
+def enterprise_tree(show_all=False, query="", offset=0, limit=PAGE_SIZE):
     stmt = sa.select(Enterprise.id, Enterprise.name)
     if not show_all:
         stmt = stmt.where(sa.exists().where(BoilerHouse.enterprise_id == Enterprise.id))
@@ -51,7 +64,7 @@ def enterprise_tree(show_all=False, query="", offset=0):
         sa.func.count().over(partition_by=Enterprise.name).label("same_name"),
     )
     enterprises = db.session.execute(
-        stmt.order_by(Enterprise.name, Enterprise.id).offset(offset).limit(PAGE_SIZE)
+        stmt.order_by(Enterprise.name, Enterprise.id).offset(offset).limit(limit)
     ).all()
 
     houses = defaultdict(list)
@@ -86,14 +99,16 @@ def enterprises():
     offset = request.args.get("offset", 0, type=int)
     if not 0 <= offset < 2**31:
         abort(400)
-    tree = enterprise_tree(request.args.get("all") == "1", request.args.get("q", "").strip(), offset)
+    # Refresh the part of the tree that has already been loaded.
+    limit = min(10000, max(PAGE_SIZE, request.args.get("limit", PAGE_SIZE, type=int)))
+    tree = enterprise_tree(request.args.get("all") == "1", request.args.get("q", "").strip(), offset, limit)
     return {"html": render_template("facilities/tree.html", **tree), "total": tree["total"]}
 
 
 def enterprise_info():
     return (
         sa.select(
-            Enterprise.name.label("enterprise_name"),
+            Enterprise.id.label("enterprise_id"), Enterprise.name.label("enterprise_name"),
             Enterprise.address.label("enterprise_address"),
             Territory.name.label("territory_name"), Enterprise.territory_id,
             Agency.name.label("agency_name"), Agency.short_name.label("agency_short_name"),
@@ -112,7 +127,13 @@ def enterprise_general(enterprise_id):
     info = db.session.execute(enterprise_info().where(Enterprise.id == enterprise_id)).one_or_none()
     if info is None:
         abort(404)
-    return render_template("facilities/general.html", info=info, enterprise_only=True)
+    house = BoilerHouse(is_mini_chp=False) if request.args.get("new") == "1" else None
+    return render_template("facilities/general.html", info=info, house=house)
+
+
+def house_version(house):
+    values = (house.id, house.enterprise_id, *(getattr(house, key) for key in HOUSE_FIELDS))
+    return sha256(repr(values).encode()).hexdigest()
 
 
 @facilities_bp.get("/boiler-houses/<int(signed=True):house_id>/general")
@@ -121,15 +142,84 @@ def general(house_id):
         abort(404)
     stmt = (
         enterprise_info()
-        .add_columns(
-            BoilerHouse.name, BoilerHouse.address, BoilerHouse.registration_number,
-            BoilerHouse.is_mini_chp, BoilerHouse.heat_output, BoilerHouse.electricity_output,
-            BoilerHouse.connected_heat_load, BoilerHouse.notes,
-        )
+        .add_columns(BoilerHouse)
         .join(BoilerHouse)
         .where(BoilerHouse.id == house_id)
     )
     info = db.session.execute(stmt).one_or_none()
     if info is None:
         abort(404)
-    return render_template("facilities/general.html", info=info)
+    house = info.BoilerHouse
+    return render_template("facilities/general.html", info=info, house=house, version=house_version(house))
+
+
+def current_house(house_id):
+    if not -(2**31) <= house_id < 2**31:
+        abort(404)
+    house = db.session.get(BoilerHouse, house_id, with_for_update=True)
+    if house is None:
+        abort(404)
+    if request.form.get("version") != house_version(house):
+        abort(409, "Данные котельной изменились. Обновите карточку.")
+    return house
+
+
+@facilities_bp.errorhandler(409)
+def stale_data(error):
+    return {"message": error.description}, 409
+
+
+@facilities_bp.post("/enterprises/<int(signed=True):enterprise_id>/boiler-houses")
+@facilities_bp.post("/boiler-houses/<int(signed=True):house_id>/save")
+def save_house(enterprise_id=None, house_id=None):
+    if house_id is None:
+        if not -(2**63) <= enterprise_id < 2**63 or db.session.get(Enterprise, enterprise_id) is None:
+            abort(404)
+        house = BoilerHouse(enterprise_id=enterprise_id)
+    else:
+        house = current_house(house_id)
+
+    values = {}
+    for key, label in HOUSE_FIELDS.items():
+        if house_id is not None and key not in request.form:
+            continue
+        try:
+            values[key] = parse_value(BoilerHouse.__table__.c[key])
+        except ValueError as exc:
+            return {"field": key, "message": f"{label} — {exc}."}, 422
+    if not values.get("is_mini_chp", house.is_mini_chp):
+        values["electricity_output"] = None
+    for key, value in values.items():
+        setattr(house, key, value)
+    db.session.add(house)
+    try:
+        db.session.flush()
+        result = {
+            "url": url_for("facilities.general", house_id=house.id),
+            "name": house.name,
+            "message": "Котельная добавлена." if house_id is None else "Изменения сохранены.",
+        }
+        db.session.commit()
+    except (IntegrityError, DataError):
+        db.session.rollback()
+        return {"message": "Не удалось сохранить котельную. Проверьте данные и выбранное предприятие."}, 422
+    return result, 201 if house_id is None else 200
+
+
+@facilities_bp.post("/boiler-houses/<int(signed=True):house_id>/delete")
+def delete_house(house_id):
+    house = current_house(house_id)
+    enterprise_id = house.enterprise_id
+    try:
+        db.session.delete(house)
+        db.session.flush()
+        has_houses = db.session.scalar(sa.select(sa.exists().where(BoilerHouse.enterprise_id == enterprise_id)))
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return {"message": "Удаление невозможно. У котельной есть связанные записи."}, 409
+    return {
+        "message": "Котельная удалена.",
+        "url": url_for("facilities.enterprise_general", enterprise_id=enterprise_id),
+        "has_houses": has_houses,
+    }

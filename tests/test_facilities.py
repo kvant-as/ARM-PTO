@@ -1,13 +1,18 @@
+import re
 import unittest
+from decimal import Decimal
+
+import sqlalchemy as sa
 
 from app import create_app, db
-from app.models import Agency, BoilerHouse, Enterprise, Territory
+from app.models import Agency, BoilerHouse, Enterprise, Pump, PumpModel, PumpType, Territory
 from app.routes.facilities import PAGE_SIZE
 
 
 class TestConfig:
     TESTING = True
     SQLALCHEMY_DATABASE_URI = "sqlite://"
+    SECRET_KEY = "test-only"
 
 
 class FacilitiesTest(unittest.TestCase):
@@ -31,6 +36,12 @@ class FacilitiesTest(unittest.TestCase):
         self.assertIn('role="switch"', page)
         self.assertEqual(page.count('role="tab"'), 4)
         self.assertEqual(page.count('role="tabpanel"'), 4)
+        for action in ("Обновить", "Сохранить"):
+            self.assertRegex(page, f'<button id="[^"]+" type="button" class="[^"]+">.*{action}</button>')
+        for action in ("Добавить", "Удалить"):
+            self.assertRegex(page, f'<button id="[^"]+" type="button" class="[^"]+"[^>]* hidden>.*{action}</button>')
+        self.assertIn('<dialog id="delete-house-dialog"', page)
+        self.assertIn('autofocus>Отмена</button>', page)
         for path in ("/facilities/", "/facilities/enterprises?all=1",
                      "/facilities/enterprises/1/general", "/facilities/boiler-houses/1/general"):
             remote = self.client.get(path, environ_overrides={"REMOTE_ADDR": "192.0.2.1"})
@@ -149,15 +160,15 @@ class FacilitiesTest(unittest.TestCase):
         self.assertIn('name="is_mini_chp" checked', page)
         self.assertIn('Запись &lt;тест&gt;</textarea>', page)
         self.assertIn("По ЭЭ, кВт/час", page)
-        for action in ("Добавить", "Удалить", "Обновить", "Сохранить"):
-            self.assertRegex(page, f'<button type="button"[^>]* disabled>.*{action}</button>')
-        self.assertNotIn("<form", page)
+        self.assertIn('action="/facilities/boiler-houses/12/save"', page)
+        self.assertIn('data-delete="/facilities/boiler-houses/12/delete"', page)
+        self.assertIn('data-new-house="/facilities/enterprises/1/general?new=1"', page)
         self.assertEqual(self.client.post(path).status_code, 405)
         enterprise = self.client.get("/facilities/enterprises/1/general").get_data(as_text=True)
         self.assertIn("Витебский", enterprise)
         self.assertIn("Министерство энергетики", enterprise)
         self.assertIn("Минэнерго", enterprise)
-        self.assertIn("Добавить котельную", enterprise)
+        self.assertIn('data-new-house="/facilities/enterprises/1/general?new=1"', enterprise)
         self.assertNotIn("<input", enterprise)
         self.assertNotIn("Северная", enterprise)
 
@@ -176,6 +187,68 @@ class FacilitiesTest(unittest.TestCase):
             self.assertNotIn("checked", page)
             self.assertIn("<dd>—</dd>", page)
         self.assertEqual(self.client.get("/facilities/boiler-houses/3/general").status_code, 404)
+
+    def form_tokens(self, path):
+        page = self.client.get(path).get_data(as_text=True)
+        return dict(re.findall(r'name="(_token|version)" value="([^"]+)"', page))
+
+    def test_house_changes(self):
+        self.enterprise(7, "Завод")
+        self.enterprise(8, "Теплосеть")
+        db.session.commit()
+        create = "/facilities/enterprises/7/boiler-houses"
+        token = self.form_tokens("/facilities/enterprises/7/general?new=1")
+        self.assertEqual(self.client.post(create, data={"name": "Проверка"}).status_code, 400)
+        self.assertEqual(self.client.post(create, data=token, environ_overrides={"REMOTE_ADDR": "192.0.2.1"}).status_code, 403)
+        for invalid in ({"name": " "}, {"name": "А", "heat_output": "1,234"}):
+            self.assertEqual(self.client.post(create, data={**token, **invalid}).status_code, 422)
+        response = self.client.post(create, data={
+            **token, "name": "Новая", "enterprise_id": "8", "heat_output": "4,20",
+            "is_mini_chp": "1", "electricity_output": "2.3", "registration_number": "А-12",
+        })
+        self.assertEqual(response.status_code, 201)
+        house = db.session.execute(sa.select(BoilerHouse)).scalar_one()
+        self.assertEqual(house.enterprise_id, 7)
+        self.assertEqual(house.heat_output, Decimal("4.20"))
+        self.assertEqual(house.electricity_output, Decimal("2.30"))
+        house.meters_heat_for_heating = True
+        db.session.commit()
+        path = response.json["url"]
+        base = path.removesuffix("general")
+        original = self.form_tokens(path)
+        update = self.client.post(base + "save", data={
+            **original, "name": "Южная", "is_mini_chp": "0", "electricity_output": "9",
+            "enterprise_id": "8", "meters_heat_for_heating": "0",
+        })
+        self.assertEqual(update.status_code, 200)
+        self.assertEqual(house.name, "Южная")
+        self.assertIsNone(house.electricity_output)
+        self.assertTrue(house.meters_heat_for_heating)
+        self.assertEqual(house.enterprise_id, 7)
+        self.assertEqual(house.registration_number, "А-12")
+        for action in ("save", "delete"):
+            self.assertEqual(self.client.post(base + action, data=original).status_code, 409)
+        deleted = self.client.post(base + "delete", data=self.form_tokens(path))
+        self.assertEqual(deleted.status_code, 200)
+        self.assertFalse(deleted.json["has_houses"])
+        self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertIsNotNone(db.session.get(Enterprise, 7))
+
+    def test_house_cannot_delete_with_pump(self):
+        self.enterprise(7, "Завод")
+        db.session.add_all([
+            BoilerHouse(id=12, enterprise_id=7, name="Северная"),
+            PumpModel(id=1, brand="Модель", power=1), PumpType(id=1, name="Тип"),
+            Pump(id=1, boiler_house_id=12, pump_model_id=1, pump_type_id=1),
+        ])
+        db.session.commit()
+        db.session.execute(sa.text("PRAGMA foreign_keys=ON"))
+        base = "/facilities/boiler-houses/12/"
+        response = self.client.post(base + "delete", data=self.form_tokens(base + "general"))
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("связанные записи", response.json["message"])
+        self.assertIsNotNone(db.session.get(BoilerHouse, 12))
+        self.assertIsNotNone(db.session.get(Pump, 1))
 
     def test_pagination_with_equal_names(self):
         self.enterprise(0, "Без котельной")

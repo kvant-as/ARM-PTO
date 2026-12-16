@@ -9,16 +9,7 @@
     {{ value|string|replace('.', ',') if value is not none else '' }}
 {%- endmacro %}
 
-{% if not enterprise_only %}
-<div class="house-actions" role="group" aria-label="Действия с котельной">
-    <p>{{ icon('info', 16) }}Изменения пока не сохраняются</p>
-    <button type="button" class="button" disabled>{{ icon('plus', 17) }}Добавить</button>
-    <button type="button" class="button danger" disabled>{{ icon('trash', 17) }}Удалить</button>
-    <button type="button" class="button" disabled>{{ icon('refresh', 17) }}Обновить</button>
-    <button type="button" class="button primary" disabled>{{ icon('save', 17) }}Сохранить</button>
-</div>
-{% endif %}
-<section class="info-block">
+<section class="info-block" data-new-house="{{ url_for('facilities.enterprise_general', enterprise_id=info.enterprise_id, new=1) }}">
     <h3 id="enterprise-heading"><span class="mini color-0">{{ icon('buildings') }}</span>Сведения о предприятии</h3>
     <dl class="enterprise-info">
         {{ field('Название', info.enterprise_name, true) }}
@@ -29,45 +20,47 @@
         {{ field('Код ведомства', info.agency_id) }}
         {{ field('Краткое наименование ведомства', info.agency_short_name, true) }}
     </dl>
-    {% if enterprise_only %}
-    <button type="button" class="button add-house" disabled>{{ icon('plus', 17) }}Добавить котельную</button>
-    {% endif %}
 </section>
-{% if not enterprise_only %}
-<section class="info-block house-editor" aria-labelledby="house-heading">
-    <h3 id="house-heading"><span class="mini color-1">{{ icon('factory') }}</span>Сведения о котельной</h3>
+{% if house %}
+{% set creating = house.id is none %}
+<form class="info-block house-editor" aria-labelledby="house-heading" method="post" autocomplete="off"
+      action="{{ url_for('facilities.save_house', enterprise_id=info.enterprise_id) if creating else url_for('facilities.save_house', house_id=house.id) }}"
+      {% if not creating %}data-id="{{ house.id }}" data-delete="{{ url_for('facilities.delete_house', house_id=house.id) }}"{% endif %}>
+    <input type="hidden" name="_token" value="{{ session.admin_token }}">
+    {% if not creating %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
+    <h3 id="house-heading"><span class="mini color-1">{{ icon('factory') }}</span>{{ 'Новая котельная' if creating else 'Сведения о котельной' }}</h3>
     <h4>Общие сведения</h4>
     <div class="house-fields">
         <label>Название
-            <input name="name" value="{{ info.name }}" maxlength="100" required>
+            <input name="name" value="{{ house.name or '' }}" maxlength="100" required>
         </label>
         <label>Адрес
-            <input name="address" value="{{ info.address or '' }}" maxlength="100">
+            <input name="address" value="{{ house.address or '' }}" maxlength="100">
         </label>
         <label>Регистрационный номер
-            <input name="registration_number" value="{{ info.registration_number or '' }}" maxlength="20">
+            <input name="registration_number" value="{{ house.registration_number or '' }}" maxlength="20">
         </label>
         <label class="mini-chp">
-            <input type="checkbox" name="is_mini_chp"{% if info.is_mini_chp %} checked{% elif info.is_mini_chp is none %} data-unknown{% endif %}>
+            <input type="checkbox" name="is_mini_chp"{% if house.is_mini_chp %} checked{% elif house.is_mini_chp is none %} data-unknown{% endif %}>
             Мини-ТЭЦ
         </label>
     </div>
     <h4>Производительность</h4>
     <div class="house-fields">
         <label>По ТЭ, Гкал/час
-            <input name="heat_output" inputmode="decimal" value="{{ amount(info.heat_output) }}">
+            <input name="heat_output" inputmode="decimal" value="{{ amount(house.heat_output) }}">
         </label>
-        <label{% if not info.is_mini_chp %} hidden{% endif %}>По ЭЭ, кВт/час
-            <input name="electricity_output" inputmode="decimal" value="{{ amount(info.electricity_output) if info.is_mini_chp else '' }}"{% if not info.is_mini_chp %} disabled{% endif %}>
+        <label{% if not house.is_mini_chp %} hidden{% endif %}>По ЭЭ, кВт/час
+            <input name="electricity_output" inputmode="decimal" value="{{ amount(house.electricity_output) if house.is_mini_chp else '' }}"{% if not house.is_mini_chp %} disabled{% endif %}>
         </label>
     </div>
     <div class="house-fields">
         <label class="full-row">Присоединённая тепловая нагрузка, Гкал/час
-            <input name="connected_heat_load" inputmode="decimal" value="{{ amount(info.connected_heat_load) }}">
+            <input name="connected_heat_load" inputmode="decimal" value="{{ amount(house.connected_heat_load) }}">
         </label>
         <label class="full-row">Примечания по котельной
-            <textarea name="notes" rows="2">{{ info.notes or '' }}</textarea>
+            <textarea name="notes" rows="2">{{ house.notes or '' }}</textarea>
         </label>
     </div>
-</section>
+</form>
 {% endif %}

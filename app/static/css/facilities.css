@@ -144,11 +144,52 @@
     padding: 20px var(--pad);
     align-items: start;
 }
-.house-actions, .house-actions p { display: flex; align-items: center; gap: 8px }
-.house-actions { grid-column: 1 / -1; flex-wrap: wrap }
-.house-actions p { margin-right: auto; font-size: 13px; color: var(--muted) }
-.house-actions .button, .add-house { padding: 8px 13px; min-height: 36px; font-size: 14px; opacity: .65 }
-.add-house { margin-top: 20px }
+.house-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.house-actions .button { padding: 8px 15px; min-height: 40px; font-size: 14px }
+.house-actions .button:not(.primary) { background: var(--panel) }
+#delete-house-dialog {
+    width: min(460px, 94%);
+    padding: clamp(16px, 4vw, 24px);
+    box-shadow: var(--bevel), 0 24px 80px #06173340;
+}
+#delete-house-dialog[open] { animation: enter .16s ease-out }
+#delete-house-dialog::backdrop { backdrop-filter: blur(4px) }
+.delete-heading, .delete-actions { display: flex; align-items: center; gap: 12px }
+.delete-heading .mini {
+    width: 46px;
+    height: 46px;
+    border-radius: 15px;
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+.delete-heading .dismiss { align-self: flex-start }
+#delete-warning, #delete-details dt { color: var(--muted); font-size: 14px }
+#delete-warning { margin-top: 4px }
+#delete-details {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 14px;
+    margin: 20px 0;
+    padding: 16px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow-wrap: anywhere;
+}
+#delete-details div:last-child { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 12px }
+#delete-details dd { margin: 3px 0 0; font-weight: 550 }
+.delete-actions { justify-content: flex-end }
+.delete-actions .cancel { background: var(--panel); color: var(--ink) }
+@media (max-width: 440px) {
+    .delete-heading { gap: 8px }
+    .delete-heading .mini { width: 36px; height: 36px; border-radius: 12px }
+    #delete-title { font-size: 18px }
+    .delete-actions .button { flex: 1; padding-inline: 8px }
+}
+@media (prefers-reduced-transparency: reduce) {
+    #delete-house-dialog::backdrop { backdrop-filter: none }
+}
+#action-status { margin: 12px 16px 0; padding: 8px 12px; background: var(--hover); border-radius: var(--small); font-size: 14px }
+.house-fields [aria-invalid=true] { border-color: var(--danger) }
 .info-block {
     min-width: 0;
     border: 1px solid var(--line);
@@ -211,15 +252,9 @@
 }
 @container (width < 840px) {
     #general-info { grid-template-columns: 1fr; padding: 14px }
-    .house-actions p { flex-basis: 100% }
 }
 @container (width < 1100px) {
     .house-fields label:has([name=name], [name=address]) { grid-column: 1 / -1 }
-}
-@container (width < 550px) {
-    .house-actions { display: grid; grid-template-columns: 1fr 1fr }
-    .house-actions p { grid-column: 1 / -1 }
-    .house-actions .button { padding-inline: 5px }
 }
 @container (width < 440px) {
     .info-block { padding: 14px }
@@ -231,12 +266,18 @@
     .house-tabs [aria-selected=true] { background: var(--hover); box-shadow: none }
 }
 @media (max-width: 760px) {
+    .house-actions { width: 100%; gap: 6px }
+    .house-actions .button { flex: 1; padding-inline: 6px; gap: 5px }
     .facilities { grid-template-columns: minmax(0, 1fr) }
     .enterprise-filters { padding: 14px 16px; gap: 10px }
     .enterprise-list { flex: auto; max-height: 34dvh }
     .house-title h2 { font-size: 20px }
 }
 @media (max-width: 500px) {
+    .house-actions:has(#delete-house:not([hidden])) { display: grid; grid-template-columns: 1fr 1fr }
     .house-tabs { grid-template-columns: 1fr }
     .house-tabs button { padding: 10px; text-align: left; text-wrap: wrap }
+}
+@media (max-width: 365px) {
+    .house-actions .icon { display: none }
 }

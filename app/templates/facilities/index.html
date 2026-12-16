@@ -5,7 +5,15 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/facilities.css') }}">
 {% endblock %}
 {% block content %}
-<div class="bar"><h1>Технологические объекты</h1></div>
+<div class="bar">
+    <h1>Технологические объекты</h1>
+    <div class="house-actions" role="group" aria-label="Действия с котельной">
+        <button id="add-house" type="button" class="button" hidden>{{ icon('plus', 17) }}Добавить</button>
+        <button id="delete-house" type="button" class="button danger" aria-haspopup="dialog" hidden>{{ icon('trash', 17) }}Удалить</button>
+        <button id="refresh-house" type="button" class="button">{{ icon('refresh', 17) }}Обновить</button>
+        <button id="save-house" type="button" class="button primary">{{ icon('save', 17) }}Сохранить</button>
+    </div>
+</div>
 <div class="facilities">
     <aside class="surface" aria-labelledby="enterprises-title">
         <div class="enterprise-filters">
@@ -27,6 +35,7 @@
         </div>
     </aside>
     <section class="surface facility-content" aria-label="Сведения об объекте">
+        <p id="action-status" role="status" hidden></p>
         <div class="facility-placeholder" id="choose-house">
             <span class="badge color-0">{{ icon('factory', 30) }}</span>
             <h2>Выберите объект</h2>
@@ -67,6 +76,27 @@
         </div>
     </section>
 </div>
+<dialog id="delete-house-dialog" closedby="any" aria-labelledby="delete-title" aria-describedby="delete-warning delete-details">
+    <form method="dialog">
+        <div class="delete-heading">
+            <span class="mini danger">{{ icon('trash', 24) }}</span>
+            <div>
+                <h2 id="delete-title">Удалить котельную?</h2>
+                <p id="delete-warning">Это действие нельзя отменить.</p>
+            </div>
+            <button type="submit" class="dismiss" aria-label="Закрыть">{{ icon('close', 18) }}</button>
+        </div>
+        <dl id="delete-details">
+            <div><dt>Котельная</dt><dd id="delete-name"></dd></div>
+            <div><dt>Код</dt><dd id="delete-code"></dd></div>
+            <div><dt>Предприятие</dt><dd id="delete-enterprise"></dd></div>
+        </dl>
+        <div class="delete-actions">
+            <button type="submit" class="button cancel" autofocus>Отмена</button>
+            <button type="button" class="button remove">{{ icon('trash', 17) }}Удалить</button>
+        </div>
+    </form>
+</dialog>
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/facilities.js') }}"></script>
