@@ -69,6 +69,26 @@ function setupEditor(root, url, cancel, saved) {
 
 async function openEditor(url, trigger, saved) {
     const dialog = document.createElement("dialog");
+    if ("closedBy" in dialog) {
+        dialog.closedBy = "any";
+    } else {
+        // Ignore drags that start inside the form and end on the backdrop.
+        const outside = event => {
+            if (event.target !== dialog) return false;
+            const rect = dialog.getBoundingClientRect();
+            return event.clientX < rect.left || event.clientX > rect.right ||
+                event.clientY < rect.top || event.clientY > rect.bottom;
+        };
+        let startedOutside = false;
+        dialog.addEventListener("pointerdown", event => {
+            startedOutside = outside(event);
+        });
+        dialog.addEventListener("click", event => {
+            if (startedOutside && outside(event) && !dialog.querySelector("form[inert]")) {
+                dialog.close();
+            }
+        });
+    }
     const controller = new AbortController();
     document.body.append(dialog);
     dialog.addEventListener("close", () => {
