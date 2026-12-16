@@ -79,6 +79,25 @@ def field_type(column):
     return "textarea" if column.name == "notes" else "text"
 
 
+def records_query(table):
+    columns = [c for c in table.c if not isinstance(c.type, sa.LargeBinary)]
+    stmt = sa.select(*columns).select_from(table)
+    for column in columns:
+        if not column.foreign_keys:
+            continue
+        reference = next(iter(column.foreign_keys)).column
+        target = reference.table.alias()
+        names = [sa.func.nullif(sa.func.trim(target.c[key]), "")
+                 for key in ("name", "brand", "inventory_number", "registration_number")
+                 if key in target.c]
+        if not names:
+            continue
+        label = sa.func.coalesce(*names) if len(names) > 1 else names[0]
+        stmt = stmt.outerjoin(target, column == target.c[reference.name])
+        stmt = stmt.add_columns(label.label(column.name + "_label"))
+    return stmt.order_by(table.c.id.desc())
+
+
 def option_query(target):
     labels = [target.c[k] for k in ("name", "brand", "power", "inventory_number",
                                     "registration_number") if k in target.c]
@@ -208,8 +227,7 @@ def data(name):
         abort(400)
     page = max(1, request.args.get("page", 1, type=int))
     query = request.args.get("q", "").strip()
-    columns = [c for c in table.c if not isinstance(c.type, sa.LargeBinary)]
-    stmt = option_query(table) if choices else sa.select(*columns).order_by(table.c.id.desc())
+    stmt = option_query(table) if choices else records_query(table)
     if query and choices:
         stmt = search_options(stmt, query)
     elif query:

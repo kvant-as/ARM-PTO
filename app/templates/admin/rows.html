@@ -14,7 +14,8 @@
         {% elif value is none %}—
         {% elif value is boolean %}{{ 'Да' if value else 'Нет' }}
         {% elif c.foreign_keys %}
-        <a data-record href="{{ url_for('admin.edit', name=(c.foreign_keys|first).column.table.name, key=value) }}">№ {{ value }}</a>
+        <a data-record href="{{ url_for('admin.edit', name=(c.foreign_keys|first).column.table.name, key=value) }}"
+           title="№ {{ value }}">{{ row.get(c.name ~ '_label') or ('№ ' ~ value) }}</a>
         {% else %}{{ value }}{% endif %}
     </td>
     {% endfor %}

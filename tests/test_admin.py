@@ -144,6 +144,14 @@ class AdminTest(unittest.TestCase):
         self.assertEqual(self.client.get("/admin/meter_models/data?mode=options").json["options"],
                          [["1", model.json["label"]]])
 
+    def test_related_name_link(self):
+        self.post("/admin/meter_types/new", name="Счётчик <А>")
+        self.post("/admin/meter_models/new", brand="Модель", meter_type_id="1")
+        result = self.client.get("/admin/meter_models/data", query_string={"q": "Счётчик"}).json
+        self.assertEqual(result["total"], 1)
+        self.assertIn('data-record href="/admin/meter_types/1/edit"', result["html"])
+        self.assertIn('title="№ 1">Счётчик &lt;А&gt;</a>', result["html"])
+
     def test_choice_search(self):
         types = db.metadata.tables["meter_types"]
         db.session.execute(types.insert(), [{"name": "Счётчик тепла"}, {"name": "Счетчик воды"},
