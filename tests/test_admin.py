@@ -39,6 +39,17 @@ class AdminTest(unittest.TestCase):
         self.assertEqual(remote.status_code, 200)
         self.assertNotIn(b'data-table=', remote.data)
 
+    def test_schema(self):
+        self.assertIn(b'href="/admin/schema/"', self.client.get("/admin/").data)
+        remote = self.client.get("/admin/schema/", environ_overrides={"REMOTE_ADDR": "192.0.2.1"})
+        self.assertEqual(remote.status_code, 403)
+        page = self.client.get("/admin/schema/").get_data(as_text=True)
+        for table in db.metadata.tables.values():
+            self.assertIn(f'id="info-{table.name}"', page)
+            self.assertIn(f'href="/admin/{table.name}/"', page)
+            for fk in table.foreign_keys:
+                self.assertIn(f'<title>{table.name}.{fk.parent.name} → {fk.target_fullname}</title>', page)
+
     def test_all_tables(self):
         self.assertEqual(set(db.metadata.tables), set(TITLES))
         for table in db.metadata.sorted_tables:

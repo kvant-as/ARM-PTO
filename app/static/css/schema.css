@@ -1,0 +1,69 @@
+#table-picker { width: min(100%, 340px) }
+.schema { overflow: hidden }
+.schema-key, .schema p { padding: 16px var(--pad); font-size: 14px; color: var(--muted) }
+.schema-key { display: flex; gap: 10px 24px; flex-wrap: wrap }
+.schema-key span::before {
+    content: "";
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 7px;
+    border-radius: 50%;
+    background: var(--tone);
+}
+.schema-scroll {
+    overflow: auto;
+    background: radial-gradient(var(--line) 1px, transparent 1px) 0 0 / 16px 16px, var(--canvas);
+    border-block: 1px solid var(--line);
+}
+#diagram {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-auto-rows: 54px;
+    gap: 10px 5%;
+    min-width: 1100px;
+    padding: 20px;
+}
+#diagram > svg { position: absolute; inset: 0; width: 100%; height: 100% }
+#diagram [data-from] { stroke: var(--subtle); stroke-width: 1.5; fill: none }
+#diagram [data-from].active { stroke: var(--accent); stroke-width: 2.5 }
+.node {
+    position: relative;
+    display: flex;
+    align-items: center;
+    text-align: left;
+    gap: 7px;
+    padding: 6px 8px;
+    line-height: 1.15;
+    font-weight: 560;
+    font-size: 13px;
+    hyphens: auto;
+    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--tone) 32%, var(--panel));
+    background: var(--field);
+    box-shadow: var(--lift);
+}
+.node .mini { width: 26px; height: 28px; border-radius: 8px }
+.node:is(:hover, :focus-visible) { border-color: var(--accent); background: var(--hover) }
+.node.dim { opacity: .52 }
+#table-info { background: var(--panel); overflow-wrap: anywhere }
+#table-info form { float: right }
+#table-info h3 { margin: 20px 0 8px; font-size: 16px }
+#table-info code { display: block; color: var(--muted); font-size: 13px }
+#table-info p { margin: 12px 0; font-size: 14px; color: var(--muted) }
+.relation, .column-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 9px 0;
+    gap: 4px 12px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    font-size: 14px;
+}
+.relation, .column-info b { color: var(--accent) }
+.relation:hover { background: var(--hover) }
+.column-info span:last-child { font: 13px monospace }

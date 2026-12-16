@@ -181,6 +181,18 @@ def index():
     return render_template("admin/index.html", groups=TABLES)
 
 
+@admin_bp.get("/schema/")
+def schema():
+    tables = {name: table_for(name) for name in TITLES}
+    links = []
+    for name, table in tables.items():
+        for column in table.columns:
+            for fk in column.foreign_keys:
+                links.append((name, column.name, fk.column.table.name, fk.column.name))
+    return render_template("admin/schema.html", groups=TABLES, tables=tables,
+                           links=links, dialect=db.engine.dialect)
+
+
 @admin_bp.get("/<name>/")
 def records(name):
     table_for(name)
