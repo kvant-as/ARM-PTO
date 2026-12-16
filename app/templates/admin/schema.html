@@ -1,0 +1,93 @@
+{% extends "admin/base.html" %}
+{% from "ui.html" import sections, symbols %}
+{% block title %}Схема БД · АРМ ПТО{% endblock %}
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/schema.css') }}">
+{% endblock %}
+{% block panel %}
+<div class="crumb glass"><a href="{{ url_for('admin.index') }}">Администрирование</a></div>
+<div class="bar">
+    <h1>Схема базы данных</h1>
+    <details id="table-picker">
+        <summary><span>Выберите таблицу</span>{{ icon('down', 18) }}</summary>
+        <div class="picker-panel surface">
+            <input type="search" placeholder="Поиск по названию" aria-label="Поиск таблицы" autocomplete="off">
+            <div class="picker-list">
+                {% for group, items in groups.items() %}
+                <section class="color-{{ loop.index0 }}">
+                    <h2>{{ group }}</h2>
+                    {% for key, title in items.items() %}
+                    <button type="button" data-table="{{ key }}" aria-haspopup="dialog">
+                        {{ title }}<code>{{ key }}</code>
+                    </button>
+                    {% endfor %}
+                </section>
+                {% endfor %}
+                <p hidden role="status">Таблицы не найдены</p>
+            </div>
+        </div>
+    </details>
+</div>
+<section class="surface schema">
+    <div class="schema-key">
+        {% for group in groups %}
+        <span class="color-{{ loop.index0 }}">{{ group }}</span>
+        {% endfor %}
+    </div>
+    <div class="schema-scroll">
+        <div id="diagram">
+            <svg aria-hidden="true">
+                <defs>
+                    <marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="userSpaceOnUse">
+                        <path d="M0 0 L7 3.5 L0 7Z" fill="context-stroke"/>
+                    </marker>
+                </defs>
+                {% for source, field, target, ref in links %}
+                <path data-from="{{ source }}" data-to="{{ target }}" marker-end="url(#tip)">
+                    <title>{{ source }}.{{ field }} → {{ target }}.{{ ref }}</title>
+                </path>
+                {% endfor %}
+            </svg>
+            {% for items in groups.values() %}
+            {% set group = loop.index0 %}
+            {% for key, title in items.items() %}
+            <button type="button" class="node color-{{ group }}" id="{{ key }}" aria-haspopup="dialog">
+                <span class="mini">{{ icon(symbols.get(key, sections[group]), 17) }}</span>
+                {{ title }}
+            </button>
+            {% endfor %}
+            {% endfor %}
+        </div>
+    </div>
+    <p>Таблиц — {{ tables|length }} · Связей — {{ links|length }}. Стрелка ведёт от внешнего ключа к таблице, на которую он ссылается. Нажмите на таблицу, чтобы посмотреть поля.</p>
+</section>
+<dialog id="table-info" aria-labelledby="info-title">
+    <form method="dialog"><button class="dismiss" aria-label="Закрыть">{{ icon('close') }}</button></form>
+    <div id="info-body"></div>
+</dialog>
+{% for key, table in tables.items() %}
+<template id="info-{{ key }}">
+    <h2 id="info-title">{{ titles[key] }}</h2>
+    <code>{{ key }}</code>
+    <h3>Связи</h3>
+    {% for source, field, target, ref in links if key in (source, target) %}
+    {% set other = target if source == key else source %}
+    <button class="relation" data-other="{{ other }}">
+        {{ titles[other] }} <code>{{ source }}.{{ field }} → {{ target }}.{{ ref }}</code>
+    </button>
+    {% else %}<p>Нет внешних ключей и ссылок из других таблиц.</p>{% endfor %}
+    <h3>Поля · {{ table.columns|length }}</h3>
+    {% for column in table.columns %}
+    <div class="column-info">
+        <span>{{ labels[column.name] }}<code>{{ column.name }}</code></span>
+        <span>{% if column.primary_key %}<b>PK</b> {% endif %}{% if column.foreign_keys %}<b>FK</b> {% endif %}{{ column.type.compile(dialect=dialect) }}{% if not column.nullable %} NOT NULL{% endif %}</span>
+    </div>
+    {% endfor %}
+    <p>PK — первичный ключ · FK — внешний ключ</p>
+    <a class="button primary" href="{{ url_for('admin.records', name=key) }}">Открыть записи {{ icon('arrow', 16) }}</a>
+</template>
+{% endfor %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/schema.js') }}"></script>
+{% endblock %}

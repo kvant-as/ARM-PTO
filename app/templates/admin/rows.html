@@ -2,7 +2,21 @@
 {% if rows %}
 <div class="scroll" tabindex="0" role="region" aria-label="{{ titles[name] }}">
 <table>
-<thead><tr>{% for c in columns %}<th scope="col">{{ labels[c.name] }}</th>{% endfor %}<th scope="col">Действия</th></tr></thead>
+<thead><tr>
+    {% for c in columns %}
+    {% set active = c.name == sort %}
+    <th scope="col"{% if active %} aria-sort="{{ 'ascending' if direction == 'asc' else 'descending' }}"{% endif %}>
+        {% if field_type(c) == 'file' %}
+        {{ labels[c.name] }}
+        {% else %}
+        <button type="button" data-sort="{{ c.name }}" title="Сортировать по {{ 'убыванию' if active and direction == 'asc' else 'возрастанию' }}">
+            {{ labels[c.name] }}{{ icon('down' if active else 'sort', 15) }}
+        </button>
+        {% endif %}
+    </th>
+    {% endfor %}
+    <th scope="col">Действия</th>
+</tr></thead>
 <tbody>
 {% for row in rows %}
 <tr>
@@ -14,7 +28,8 @@
         {% elif value is none %}—
         {% elif value is boolean %}{{ 'Да' if value else 'Нет' }}
         {% elif c.foreign_keys %}
-        <a data-record href="{{ url_for('admin.edit', name=(c.foreign_keys|first).column.table.name, key=value) }}">№ {{ value }}</a>
+        <a data-record href="{{ url_for('admin.edit', name=(c.foreign_keys|first).column.table.name, key=value) }}"
+           title="№ {{ value }}">{{ row.get(c.name ~ '_label') or ('№ ' ~ value) }}</a>
         {% else %}{{ value }}{% endif %}
     </td>
     {% endfor %}
