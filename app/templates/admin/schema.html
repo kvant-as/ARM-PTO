@@ -8,16 +8,25 @@
 <div class="crumb glass"><a href="{{ url_for('admin.index') }}">Администрирование</a></div>
 <div class="bar">
     <h1>Схема базы данных</h1>
-    <select id="table-picker" aria-label="Открыть описание таблицы">
-        <option value="">Выберите таблицу</option>
-        {% for group, items in groups.items() %}
-        <optgroup label="{{ group }}">
-            {% for key, title in items.items() %}
-            <option value="{{ key }}">{{ title }} · {{ key }}</option>
-            {% endfor %}
-        </optgroup>
-        {% endfor %}
-    </select>
+    <details id="table-picker">
+        <summary><span>Выберите таблицу</span>{{ icon('down', 18) }}</summary>
+        <div class="picker-panel surface">
+            <input type="search" placeholder="Поиск по названию" aria-label="Поиск таблицы" autocomplete="off">
+            <div class="picker-list">
+                {% for group, items in groups.items() %}
+                <section class="color-{{ loop.index0 }}">
+                    <h2>{{ group }}</h2>
+                    {% for key, title in items.items() %}
+                    <button type="button" data-table="{{ key }}" aria-haspopup="dialog">
+                        {{ title }}<code>{{ key }}</code>
+                    </button>
+                    {% endfor %}
+                </section>
+                {% endfor %}
+                <p hidden role="status">Таблицы не найдены</p>
+            </div>
+        </div>
+    </details>
 </div>
 <section class="surface schema">
     <div class="schema-key">

@@ -1,8 +1,39 @@
-#table-picker { width: min(100%, 340px) }
-.schema { overflow: hidden }
-.schema-key, .schema p { padding: 16px var(--pad); font-size: 14px; color: var(--muted) }
-.schema-key { display: flex; gap: 10px 24px; flex-wrap: wrap }
-.schema-key span::before {
+#table-picker { position: relative; width: min(100%, 350px) }
+#table-picker summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    padding: 10px 14px;
+    background: var(--field);
+    border: 1px solid var(--line);
+    border-radius: var(--small);
+    box-shadow: var(--lift);
+}
+#table-picker summary::-webkit-details-marker { display: none }
+#table-picker[open] summary { border-color: var(--accent) }
+#table-picker[open] summary .icon { transform: rotate(180deg) }
+.picker-panel {
+    position: absolute;
+    inset: calc(100% + 6px) 0 auto;
+    z-index: 5;
+    padding: 10px;
+    border-radius: 18px;
+    border: 1px solid var(--line);
+    box-shadow: var(--lift), 0 12px 32px #0e234d30;
+}
+.picker-list {
+    max-height: min(40dvh, 360px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin-top: 6px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--subtle) transparent;
+}
+.picker-list::-webkit-scrollbar { display: block; width: 6px }
+.picker-list h2, .picker-list p { color: var(--muted); font-size: 13px; padding: 12px 10px 6px }
+.picker-list h2::before, .schema-key span::before {
     content: "";
     display: inline-block;
     width: 10px;
@@ -11,6 +42,12 @@
     border-radius: 50%;
     background: var(--tone);
 }
+.picker-list button { width: 100%; padding: 8px 10px; text-align: left; font-size: 15px; border-radius: 10px }
+.picker-list button:is(:hover, :focus-visible, [aria-current]) { background: var(--hover); color: var(--accent) }
+.picker-list code { display: block; font-size: 12px; color: var(--muted) }
+.schema { overflow: hidden }
+.schema-key, .schema p { padding: 16px var(--pad); font-size: 14px; color: var(--muted) }
+.schema-key { display: flex; gap: 10px 24px; flex-wrap: wrap }
 .schema-scroll {
     overflow: auto;
     background: radial-gradient(var(--line) 1px, transparent 1px) 0 0 / 16px 16px, var(--canvas);

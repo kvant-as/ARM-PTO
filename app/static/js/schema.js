@@ -4,6 +4,9 @@
     const edges = [...diagram.querySelectorAll('[data-from]')];
     const dialog = document.querySelector('#table-info');
     const picker = document.querySelector('#table-picker');
+    const summary = picker.querySelector('summary');
+    const search = picker.querySelector('input');
+    const options = [...picker.querySelectorAll('[data-table]')];
 
     // Each column shares a vertical axis. Leave gaps for the fan of links around boiler houses.
     const layout = [
@@ -59,8 +62,15 @@
     }
 
     function inspect(key) {
+        if (picker.open) {
+            picker.open = false;
+            summary.focus({preventScroll: true});
+        }
         const template = document.getElementById('info-' + key);
         document.querySelector('#info-body').replaceChildren(template.content.cloneNode(true));
+        summary.querySelector('span').textContent = document.getElementById('info-title').textContent;
+        picker.querySelector('[aria-current]')?.removeAttribute('aria-current');
+        options.find(option => option.dataset.table === key).setAttribute('aria-current', 'true');
         if (!dialog.open) dialog.showModal();
         dialog.querySelector('.dismiss').focus();
         dialog.scrollTop = 0;
@@ -72,10 +82,48 @@
         node.addEventListener('blur', () => highlight(null));
         node.addEventListener('click', () => inspect(node.id));
     }
-    picker.addEventListener('change', () => {
-        if (picker.value) inspect(picker.value);
-        picker.value = '';
+    const normalize = text => text.toLowerCase().replaceAll('ё', 'е').replace(/[_\s]+/g, ' ').trim();
+    function filterTables() {
+        const query = normalize(search.value);
+        for (const option of options) option.hidden = !normalize(option.textContent).includes(query);
+        for (const group of picker.querySelectorAll('section')) {
+            group.hidden = !group.querySelector('button:not([hidden])');
+        }
+        picker.querySelector('[role=status]').hidden = options.some(option => !option.hidden);
+        picker.querySelector('.picker-list').scrollTop = 0;
+    }
+    search.addEventListener('input', filterTables);
+    picker.addEventListener('toggle', () => {
+        if (!picker.open) return;
+        search.value = '';
+        filterTables();
+        search.focus();
     });
+    picker.addEventListener('click', event => {
+        const option = event.target.closest('[data-table]');
+        if (option) inspect(option.dataset.table);
+    });
+    picker.addEventListener('keydown', event => {
+        if (!picker.open) return;
+        const visible = options.filter(option => !option.hidden);
+        const index = visible.indexOf(event.target);
+        if (event.key === 'Escape') {
+            picker.open = false;
+            summary.focus();
+        } else if (event.key === 'Enter' && event.target === search) {
+            visible[0]?.click();
+        } else if (event.key === 'ArrowDown') {
+            visible[index + 1]?.focus();
+        } else if (event.key === 'ArrowUp') {
+            (visible[index - 1] || search).focus();
+        } else return;
+        event.preventDefault();
+    });
+    for (const type of ['pointerdown', 'focusin']) {
+        document.addEventListener(type, event => {
+            if (!picker.contains(event.target)) picker.open = false;
+        });
+    }
     dialog.addEventListener('click', event => {
         const button = event.target.closest('[data-other]');
         if (button) inspect(button.dataset.other);

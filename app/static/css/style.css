@@ -389,6 +389,19 @@ input::file-selector-button { background: var(--control); color: inherit; border
 }
 .scroll table { width: max-content; min-width: 100% }
 .scroll th { position: sticky; top: 0; z-index: 1; min-width: 120px; max-width: 225px; text-wrap: balance }
+.scroll th:has([data-sort]) { padding-block: 0 }
+.scroll [data-sort] {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding-block: 12px;
+    text-align: left;
+}
+.scroll [data-sort] .icon { flex: none; color: var(--subtle) }
+.scroll :is(th[aria-sort], [data-sort]:hover) { color: var(--accent) }
+.scroll :is(th[aria-sort], [data-sort]:hover) .icon { color: inherit }
+.scroll th[aria-sort=ascending] .icon { transform: rotate(180deg) }
 .scroll td { max-width: 340px; min-width: 120px; font-size: 14px }
 .scroll :is(td, th):first-child { min-width: 80px; width: 1%; white-space: nowrap }
 .scroll :where(td:first-child) { background-color: var(--panel) }

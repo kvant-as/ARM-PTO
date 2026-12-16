@@ -194,11 +194,29 @@ class AdminTest(unittest.TestCase):
         self.assertEqual(find("%"), ["3"])
         self.assertEqual(find("неизвестный"), [])
 
+    def test_sort_related_names(self):
+        for name in ("Янтарь", "Алмаз"):
+            self.post("/admin/meter_types/new", name=name)
+        for key in ("1", "2"):
+            self.post("/admin/meter_models/new", brand="Модель", meter_type_id=key)
+        url = "/admin/meter_models/data?sort=meter_type_id&q=Модель"
+        asc = self.client.get(url + "&dir=asc").json["html"]
+        desc = self.client.get(url + "&dir=desc").json["html"]
+        self.assertLess(asc.index("Алмаз"), asc.index("Янтарь"))
+        self.assertLess(desc.index("Янтарь"), desc.index("Алмаз"))
+        self.assertIn('aria-sort="ascending"', asc)
+        self.assertIn('aria-sort="descending"', desc)
+        self.assertEqual(self.client.get(url + "&dir=bad").status_code, 400)
+        self.assertEqual(self.client.get("/admin/documents/data?sort=content").status_code, 400)
+
     def test_pagination(self):
         types = db.metadata.tables["meter_types"]
         db.session.execute(types.insert(), [{"name": f"Type {i:03}"} for i in range(213)])
         db.session.commit()
         url = "/admin/meter_types/data"
+        second = self.client.get(url + "?sort=name&dir=asc&page=2").json["html"]
+        self.assertLess(second.index("Type 050"), second.index("Type 099"))
+        self.assertNotIn("Type 049", second)
         self.assertNotIn(b"Type 212", self.client.get("/admin/meter_types/").data)
         for size in (50, 100, 200):
             page = self.client.get(url, query_string={"size": size}).json

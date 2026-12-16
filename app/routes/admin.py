@@ -89,8 +89,11 @@ def boiler_unit_details(unit):
     return source, fields
 
 
-def records_query(table):
+def records_query(table, sort, direction):
     columns = [c for c in table.c if not isinstance(c.type, sa.LargeBinary)]
+    if sort not in {c.name for c in columns} or direction not in ("asc", "desc"):
+        abort(400)
+    order = [table.c[sort]]
     stmt = sa.select(*columns).select_from(table)
     for column in columns:
         if not column.foreign_keys:
@@ -99,6 +102,8 @@ def records_query(table):
         target = reference.table.alias()
         if reference.table.name == "boiler_units":
             source, fields = boiler_unit_details(target)
+            if column.name == sort:
+                order = fields
             label = "№ " + sa.cast(column, sa.String)
             for field in fields:
                 value = sa.func.nullif(sa.func.trim(field), "")
@@ -112,9 +117,15 @@ def records_query(table):
         if not names:
             continue
         label = sa.func.coalesce(*names) if len(names) > 1 else names[0]
+        if column.name == sort:
+            order = [label]
         stmt = stmt.outerjoin(target, column == target.c[reference.name])
         stmt = stmt.add_columns(label.label(column.name + "_label"))
-    return stmt.order_by(table.c.id.desc())
+    # Keep page boundaries stable when several rows share the same value.
+    if sort != "id":
+        order.append(table.c.id)
+    ordering = sa.asc if direction == "asc" else sa.desc
+    return stmt.order_by(*(ordering(field).nulls_last() for field in order))
 
 
 def option_query(target):
@@ -250,7 +261,9 @@ def data(name):
         abort(400)
     page = max(1, request.args.get("page", 1, type=int))
     query = request.args.get("q", "").strip()
-    stmt = option_query(table) if choices else records_query(table)
+    sort = request.args.get("sort", "id")
+    direction = request.args.get("dir", "desc" if sort == "id" else "asc")
+    stmt = option_query(table) if choices else records_query(table, sort, direction)
     if query and choices:
         stmt = search_options(stmt, query, by_word=name == "boiler_units")
     elif query:
@@ -270,7 +283,7 @@ def data(name):
         result["options"] = record_options(rows)
     else:
         result["html"] = render_template("admin/rows.html", name=name, columns=table.c,
-                                         rows=rows.mappings().all(), q=query)
+                                         rows=rows.mappings().all(), q=query, sort=sort, direction=direction)
     return result
 
 

@@ -15,7 +15,9 @@ function setupPager(root, operation) {
     let controller;
     let page = 1;
     let query = "";
-    async function load(requestedPage, keepScroll = false) {
+    let sort = params.get("sort") || "id";
+    let direction = params.get("dir") || (sort === "id" ? "desc" : "asc");
+    async function load(requestedPage, keepScroll = false, sorting = false) {
         controller?.abort();
         controller = new AbortController();
         const {signal} = controller;
@@ -23,6 +25,8 @@ function setupPager(root, operation) {
         const text = search.value.trim();
         url.searchParams.set("size", size.value);
         url.searchParams.set("page", requestedPage);
+        url.searchParams.set("sort", sort);
+        url.searchParams.set("dir", direction);
         if (text) url.searchParams.set("q", text);
         status.textContent = "Загрузка…";
         prev.disabled = next.disabled = true;
@@ -34,11 +38,11 @@ function setupPager(root, operation) {
             if (signal.aborted) return;
             page = data.page;
             query = text;
-            const previous = keepScroll && results.querySelector(".scroll");
+            const previous = results.querySelector(".scroll");
             const left = previous?.scrollLeft;
             const top = previous?.scrollTop;
             results.innerHTML = data.html;
-            if (previous) results.querySelector(".scroll")?.scrollTo(left, top);
+            if (previous) results.querySelector(".scroll")?.scrollTo(left, keepScroll ? top : 0);
             url.searchParams.set("page", page);
             history.replaceState(null, "", location.pathname + url.search);
             position.textContent = page + " из " + data.pages;
@@ -51,10 +55,21 @@ function setupPager(root, operation) {
             position.textContent = "";
             results.replaceChildren();
         } finally {
-            if (!signal.aborted) results.inert = false;
+            if (!signal.aborted) {
+                results.inert = false;
+                if (sorting) results.querySelector("th[aria-sort] button")?.focus({preventScroll: true});
+            }
         }
     }
 
+    results.addEventListener("click", event => {
+        const button = event.target.closest("[data-sort]");
+        if (!button) return;
+        const column = button.dataset.sort;
+        direction = column === sort && direction === "asc" ? "desc" : "asc";
+        sort = column;
+        load(1, false, true);
+    });
     prev.onclick = () => load(search.value.trim() === query ? page - 1 : 1);
     next.onclick = () => load(search.value.trim() === query ? page + 1 : 1);
     pager.querySelector(".find").onclick = () => load(1);
