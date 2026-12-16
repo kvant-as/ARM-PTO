@@ -7,6 +7,48 @@ const more = document.querySelector("#load-more");
 const house = document.querySelector("#house");
 const placeholder = document.querySelector("#choose-house");
 const tabs = [...house.querySelectorAll('[role="tab"]')];
+const tabList = house.querySelector(".house-tabs");
+const title = house.querySelector(".house-title");
+const generalPanel = document.querySelector("#panel-general");
+const generalInfo = document.querySelector("#general-info");
+const generalStatus = document.querySelector("#general-status");
+const retry = generalStatus.querySelector("button");
+
+let generalRequest;
+let selectedUrl;
+let selectedWithoutHouses = false;
+async function loadGeneral(url) {
+    generalRequest?.abort();
+    generalRequest = new AbortController();
+    const {signal} = generalRequest;
+    generalInfo.replaceChildren();
+    generalPanel.scrollTop = 0;
+    generalStatus.hidden = false;
+    generalStatus.querySelector("p").textContent = "Загрузка сведений…";
+    retry.hidden = true;
+    try {
+        const response = await fetch(url, {signal});
+        if (!response.ok) throw new Error();
+        const html = await response.text();
+        if (signal.aborted) return;
+        generalInfo.innerHTML = html;
+        const miniChp = generalInfo.querySelector('[name="is_mini_chp"]');
+        if (miniChp) {
+            miniChp.indeterminate = miniChp.hasAttribute("data-unknown");
+            const electricity = generalInfo.querySelector('[name="electricity_output"]');
+            miniChp.onchange = () => {
+                electricity.disabled = !miniChp.checked;
+                electricity.closest("label").hidden = !miniChp.checked;
+            };
+        }
+        generalStatus.hidden = true;
+    } catch (error) {
+        if (signal.aborted) return;
+        generalStatus.querySelector("p").textContent = "Не удалось загрузить сведения об объекте";
+        retry.hidden = false;
+        retry.onclick = () => loadGeneral(url);
+    }
+}
 
 function selectTab(selected) {
     for (const tab of tabs) {
@@ -33,23 +75,35 @@ tabs.forEach((tab, index) => {
     };
 });
 
-function highlightHouse(button) {
+function highlightObject(button) {
     tree.querySelector("[aria-current]")?.removeAttribute("aria-current");
     button?.setAttribute("aria-current", "true");
 }
 
 tree.onclick = event => {
-    const button = event.target.closest("[data-house]");
+    const button = event.target.closest("[data-general]");
     if (!button) return;
     const enterprise = button.closest("details");
-    highlightHouse(button);
-    if (house.dataset.id !== button.dataset.house) selectTab(tabs[0]);
-    house.dataset.id = button.dataset.house;
-    house.querySelector("p").textContent = enterprise.querySelector("summary span").textContent;
-    house.querySelector("h2").textContent = button.querySelector("span").textContent;
+    const isEnterprise = button.matches("summary");
+    highlightObject(button);
+    if (selectedUrl !== button.dataset.general) {
+        selectedUrl = button.dataset.general;
+        selectedWithoutHouses = isEnterprise && !enterprise.querySelector("[data-house]");
+        title.hidden = tabList.hidden = isEnterprise;
+        generalPanel.setAttribute("role", isEnterprise ? "region" : "tabpanel");
+        generalPanel.setAttribute("aria-labelledby", isEnterprise ? "enterprise-heading" : "tab-general");
+        if (!isEnterprise) {
+            title.querySelector("p").textContent = enterprise.querySelector("summary span").textContent;
+            title.querySelector("h2").textContent = button.querySelector("span").textContent;
+        }
+        selectTab(tabs[0]);
+        loadGeneral(selectedUrl);
+    }
     placeholder.hidden = true;
     house.hidden = false;
-    if (matchMedia("(max-width: 760px)").matches) house.scrollIntoView({block: "nearest"});
+    if (matchMedia("(max-width: 760px)").matches && (!isEnterprise || selectedWithoutHouses)) {
+        house.scrollIntoView({block: "nearest"});
+    }
 };
 
 let pending;
@@ -82,11 +136,11 @@ async function loadTree(append = false) {
                 : showAll.checked ? "Нет предприятий" : "Нет предприятий с котельными";
             message.hidden = false;
         }
-        if (!house.hidden) {
-            const active = tree.querySelector(`[data-house="${house.dataset.id}"]`);
+        if (selectedUrl) {
+            const active = tree.querySelector(`[data-general="${CSS.escape(selectedUrl)}"]`);
             if (active && !active.hasAttribute("aria-current")) {
-                highlightHouse(active);
-                active.closest("details").open = true;
+                highlightObject(active);
+                if (active.matches("[data-house]")) active.closest("details").open = true;
             }
         }
     } catch (error) {
@@ -107,7 +161,16 @@ async function loadTree(append = false) {
 }
 
 more.onclick = () => loadTree(true);
-showAll.onchange = () => loadTree();
+showAll.onchange = () => {
+    if (!showAll.checked && selectedWithoutHouses) {
+        generalRequest?.abort();
+        selectedUrl = null;
+        selectedWithoutHouses = false;
+        house.hidden = true;
+        placeholder.hidden = false;
+    }
+    loadTree();
+};
 search.oninput = () => {
     clearTimeout(debounce);
     pending?.abort();

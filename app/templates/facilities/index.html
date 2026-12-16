@@ -14,7 +14,7 @@
                 Все предприятия
                 <input type="checkbox" role="switch" id="show-all" autocomplete="off">
             </label>
-            {{ search('Поиск по предприятиям') }}
+            {{ search('Предприятия и котельные') }}
         </div>
         <div class="enterprise-list">
             <div id="enterprise-tree" data-url="{{ url_for('facilities.enterprises') }}">
@@ -26,11 +26,11 @@
             </button>
         </div>
     </aside>
-    <section class="surface facility-content" aria-label="Котельная">
+    <section class="surface facility-content" aria-label="Сведения об объекте">
         <div class="facility-placeholder" id="choose-house">
             <span class="badge color-0">{{ icon('factory', 30) }}</span>
-            <h2>Выберите котельную</h2>
-            <p>Раскройте предприятие и выберите котельную из списка.</p>
+            <h2>Выберите объект</h2>
+            <p>Нажмите на предприятие или котельную, чтобы посмотреть сведения.</p>
         </div>
         <div id="house" hidden>
             <div class="house-title" aria-live="polite">
@@ -52,8 +52,16 @@
                 {% endfor %}
             </div>
             {% for key, label in tabs %}
-            <div role="tabpanel" id="panel-{{ key }}" aria-labelledby="tab-{{ key }}" tabindex="0" {% if not loop.first %}hidden{% endif %}>
+            <div class="facility-panel" role="tabpanel" id="panel-{{ key }}" aria-labelledby="tab-{{ key }}" tabindex="0" {% if not loop.first %}hidden{% endif %}>
+                {% if key == 'general' %}
+                <div id="general-status" class="empty" role="status">
+                    <p></p>
+                    <button class="button" type="button" hidden>Повторить</button>
+                </div>
+                <div id="general-info"></div>
+                {% else %}
                 <p class="empty">{{ icon('document', 28) }}Данные раздела пока недоступны</p>
+                {% endif %}
             </div>
             {% endfor %}
         </div>

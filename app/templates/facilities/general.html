@@ -1,0 +1,73 @@
+{% from "ui.html" import icon %}
+{% macro field(label, value, wide=false) -%}
+<div{% if wide %} class="full-row"{% endif %}>
+    <dt>{{ label }}</dt>
+    <dd>{{ (value|trim if value is not none else '') or '—' }}</dd>
+</div>
+{%- endmacro %}
+{% macro amount(value) -%}
+    {{ value|string|replace('.', ',') if value is not none else '' }}
+{%- endmacro %}
+
+{% if not enterprise_only %}
+<div class="house-actions" role="group" aria-label="Действия с котельной">
+    <p>{{ icon('info', 16) }}Изменения пока не сохраняются</p>
+    <button type="button" class="button" disabled>{{ icon('plus', 17) }}Добавить</button>
+    <button type="button" class="button danger" disabled>{{ icon('trash', 17) }}Удалить</button>
+    <button type="button" class="button" disabled>{{ icon('refresh', 17) }}Обновить</button>
+    <button type="button" class="button primary" disabled>{{ icon('save', 17) }}Сохранить</button>
+</div>
+{% endif %}
+<section class="info-block">
+    <h3 id="enterprise-heading"><span class="mini color-0">{{ icon('buildings') }}</span>Сведения о предприятии</h3>
+    <dl class="enterprise-info">
+        {{ field('Название', info.enterprise_name, true) }}
+        {{ field('Адрес', info.enterprise_address, true) }}
+        {{ field('Район (город)', info.territory_name) }}
+        {{ field('Код территории', info.territory_id) }}
+        {{ field('Наименование ведомства (министерства)', info.agency_name) }}
+        {{ field('Код ведомства', info.agency_id) }}
+        {{ field('Краткое наименование ведомства', info.agency_short_name, true) }}
+    </dl>
+    {% if enterprise_only %}
+    <button type="button" class="button add-house" disabled>{{ icon('plus', 17) }}Добавить котельную</button>
+    {% endif %}
+</section>
+{% if not enterprise_only %}
+<section class="info-block house-editor" aria-labelledby="house-heading">
+    <h3 id="house-heading"><span class="mini color-1">{{ icon('factory') }}</span>Сведения о котельной</h3>
+    <h4>Общие сведения</h4>
+    <div class="house-fields">
+        <label>Название
+            <input name="name" value="{{ info.name }}" maxlength="100" required>
+        </label>
+        <label>Адрес
+            <input name="address" value="{{ info.address or '' }}" maxlength="100">
+        </label>
+        <label>Регистрационный номер
+            <input name="registration_number" value="{{ info.registration_number or '' }}" maxlength="20">
+        </label>
+        <label class="mini-chp">
+            <input type="checkbox" name="is_mini_chp"{% if info.is_mini_chp %} checked{% elif info.is_mini_chp is none %} data-unknown{% endif %}>
+            Мини-ТЭЦ
+        </label>
+    </div>
+    <h4>Производительность</h4>
+    <div class="house-fields">
+        <label>По ТЭ, Гкал/час
+            <input name="heat_output" inputmode="decimal" value="{{ amount(info.heat_output) }}">
+        </label>
+        <label{% if not info.is_mini_chp %} hidden{% endif %}>По ЭЭ, кВт/час
+            <input name="electricity_output" inputmode="decimal" value="{{ amount(info.electricity_output) if info.is_mini_chp else '' }}"{% if not info.is_mini_chp %} disabled{% endif %}>
+        </label>
+    </div>
+    <div class="house-fields">
+        <label class="full-row">Присоединённая тепловая нагрузка, Гкал/час
+            <input name="connected_heat_load" inputmode="decimal" value="{{ amount(info.connected_heat_load) }}">
+        </label>
+        <label class="full-row">Примечания по котельной
+            <textarea name="notes" rows="2">{{ info.notes or '' }}</textarea>
+        </label>
+    </div>
+</section>
+{% endif %}

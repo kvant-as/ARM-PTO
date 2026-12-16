@@ -1,7 +1,7 @@
 import unittest
 
 from app import create_app, db
-from app.models import BoilerHouse, Enterprise
+from app.models import Agency, BoilerHouse, Enterprise, Territory
 from app.routes.facilities import PAGE_SIZE
 
 
@@ -31,7 +31,8 @@ class FacilitiesTest(unittest.TestCase):
         self.assertIn('role="switch"', page)
         self.assertEqual(page.count('role="tab"'), 4)
         self.assertEqual(page.count('role="tabpanel"'), 4)
-        for path in ("/facilities/", "/facilities/enterprises?all=1"):
+        for path in ("/facilities/", "/facilities/enterprises?all=1",
+                     "/facilities/enterprises/1/general", "/facilities/boiler-houses/1/general"):
             remote = self.client.get(path, environ_overrides={"REMOTE_ADDR": "192.0.2.1"})
             self.assertEqual(remote.status_code, 403)
 
@@ -68,6 +69,44 @@ class FacilitiesTest(unittest.TestCase):
         self.assertNotIn("Северная", result["html"])
         self.assertEqual(self.client.get(url, query_string={"q": "елка"}).json["total"], 1)
 
+    def test_house_search(self):
+        self.enterprise(11, "Теплосеть")
+        self.enterprise(12, "Завод")
+        db.session.add_all([
+            BoilerHouse(id=21, enterprise_id=11, name="Котельная № 2"),
+            BoilerHouse(id=22, enterprise_id=11, name="Котельная №3"),
+            BoilerHouse(id=23, enterprise_id=11, name="Южная"),
+            BoilerHouse(id=24, enterprise_id=12, name="Северная"),
+        ])
+        db.session.commit()
+        url = "/facilities/enterprises"
+        for show_all in (0, 1):
+            result = self.client.get(url, query_string={"q": "КОТЕЛЬНАЯ", "all": show_all}).json
+            self.assertEqual(result["total"], 1)
+            self.assertIn('data-enterprise="11" open', result["html"])
+            self.assertIn("Теплосеть", result["html"])
+            self.assertEqual(result["html"].count("data-house="), 2)
+            self.assertNotIn("Южная", result["html"])
+            self.assertNotIn("Завод", result["html"])
+        for query in ("№2", "№ 2", "котельная №2"):
+            result = self.client.get(url, query_string={"q": query}).json
+            self.assertIn('data-house="21"', result["html"])
+            self.assertNotIn('data-house="22"', result["html"])
+        parent = self.client.get(url, query_string={"q": "теплосеть"}).json
+        self.assertEqual(parent["html"].count("data-house="), 3)
+
+    def test_enterprise_without_houses(self):
+        self.enterprise(8, "Завод", selected=False)
+        db.session.commit()
+        path = "/facilities/enterprises/8/general"
+        tree = self.client.get("/facilities/enterprises?all=1").json["html"]
+        self.assertIn(f'data-general="{path}"', tree)
+        page = self.client.get(path).get_data(as_text=True)
+        self.assertIn("Сведения о предприятии", page)
+        self.assertIn("<dd>Завод</dd>", page)
+        self.assertNotIn("Сведения о котельной", page)
+        self.assertEqual(self.client.get("/facilities/enterprises/9/general").status_code, 404)
+
     def test_tree_labels(self):
         self.enterprise(7, "  ")
         self.enterprise(8, "Центр")
@@ -82,6 +121,61 @@ class FacilitiesTest(unittest.TestCase):
         self.assertIn("Котельная · № 10", tree)
         self.assertIn("Котельная · № 11", tree)
         self.assertNotIn("Котельная · № 12", tree)
+
+    def test_general_information(self):
+        db.session.add_all([
+            Territory(id=51, name="Витебский", number=2, city_code=0, district_code=0,
+                      secondary_city_code=0, secondary_district_code=0,
+                      is_regionally_subordinate=False, tracks_thermal_energy=True),
+            Agency(id=33013, name="Министерство энергетики", short_name="Минэнерго",
+                   number=7, use_short_name=True),
+            Enterprise(id=1, name="Теплосеть", is_selected=False, territory_id=51,
+                       agency_id=33013, address="ул. Лесная, 5"),
+            BoilerHouse(id=12, enterprise_id=1, name="Северная", address="ул. Новая, 6",
+                        registration_number="А-012", is_mini_chp=True, heat_output=0,
+                        electricity_output=12.5, connected_heat_load=5.75, notes="Запись <тест>"),
+        ])
+        db.session.commit()
+        path = "/facilities/boiler-houses/12/general"
+        self.assertIn(f'data-general="{path}"', self.client.get("/facilities/").get_data(as_text=True))
+        page = self.client.get(path).get_data(as_text=True)
+        for value in ("Теплосеть", "ул. Лесная, 5", "Витебский", "51", "Министерство энергетики",
+                      "33013", "Минэнерго"):
+            self.assertIn(f"<dd>{value}</dd>", page)
+        for name, value in (("name", "Северная"), ("address", "ул. Новая, 6"),
+                            ("registration_number", "А-012"), ("heat_output", "0,00"),
+                            ("electricity_output", "12,50"), ("connected_heat_load", "5,75")):
+            self.assertRegex(page, f'<input name="{name}"[^>]*value="{value}"')
+        self.assertIn('name="is_mini_chp" checked', page)
+        self.assertIn('Запись &lt;тест&gt;</textarea>', page)
+        self.assertIn("По ЭЭ, кВт/час", page)
+        for action in ("Добавить", "Удалить", "Обновить", "Сохранить"):
+            self.assertRegex(page, f'<button type="button"[^>]* disabled>.*{action}</button>')
+        self.assertNotIn("<form", page)
+        self.assertEqual(self.client.post(path).status_code, 405)
+        enterprise = self.client.get("/facilities/enterprises/1/general").get_data(as_text=True)
+        self.assertIn("Витебский", enterprise)
+        self.assertIn("Министерство энергетики", enterprise)
+        self.assertIn("Минэнерго", enterprise)
+        self.assertIn("Добавить котельную", enterprise)
+        self.assertNotIn("<input", enterprise)
+        self.assertNotIn("Северная", enterprise)
+
+    def test_general_without_electricity(self):
+        self.enterprise(1, "Теплосеть")
+        db.session.add_all([
+            BoilerHouse(id=1, enterprise_id=1, name="Первая", is_mini_chp=False, electricity_output=15),
+            BoilerHouse(id=2, enterprise_id=1, name="Вторая", is_mini_chp=None),
+        ])
+        db.session.commit()
+        for key in (1, 2):
+            page = self.client.get(f"/facilities/boiler-houses/{key}/general").get_data(as_text=True)
+            self.assertIn("<label hidden>По ЭЭ", page)
+            self.assertIn('name="electricity_output" inputmode="decimal" value="" disabled', page)
+            self.assertNotIn("15,00", page)
+            self.assertNotIn("checked", page)
+            self.assertIn("<dd>—</dd>", page)
+        self.assertEqual(self.client.get("/facilities/boiler-houses/3/general").status_code, 404)
 
     def test_pagination_with_equal_names(self):
         self.enterprise(0, "Без котельной")
