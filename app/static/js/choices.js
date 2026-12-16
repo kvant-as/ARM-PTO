@@ -164,6 +164,9 @@ function openChoices(field) {
 
     panel.setAttribute("aria-label", field.dataset.title);
     search.setAttribute("aria-label", "Поиск · " + field.dataset.title);
+    if (field.querySelector('input[name="boiler_unit_id"]')) {
+        search.placeholder = "Котельная, марка, тип или номер";
+    }
     list.setAttribute("aria-label", field.dataset.title);
     clear.hidden = !current || button.hasAttribute("data-required");
     clear.onclick = () => {

@@ -79,6 +79,16 @@ def field_type(column):
     return "textarea" if column.name == "notes" else "text"
 
 
+def boiler_unit_details(unit):
+    house = table_for("boiler_houses")
+    model = table_for("boiler_models")
+    kind = table_for("boiler_types")
+    source = unit.outerjoin(house).outerjoin(model).outerjoin(kind)
+    fields = [house.c.name, model.c.brand, kind.c.name,
+              unit.c.inventory_number, unit.c.registration_number]
+    return source, fields
+
+
 def records_query(table):
     columns = [c for c in table.c if not isinstance(c.type, sa.LargeBinary)]
     stmt = sa.select(*columns).select_from(table)
@@ -87,6 +97,15 @@ def records_query(table):
             continue
         reference = next(iter(column.foreign_keys)).column
         target = reference.table.alias()
+        if reference.table.name == "boiler_units":
+            source, fields = boiler_unit_details(target)
+            label = "№ " + sa.cast(column, sa.String)
+            for field in fields:
+                value = sa.func.nullif(sa.func.trim(field), "")
+                label = label + sa.func.coalesce(" · " + value, "")
+            stmt = stmt.outerjoin(source, column == target.c.id)
+            stmt = stmt.add_columns(label.label(column.name + "_label"))
+            continue
         names = [sa.func.nullif(sa.func.trim(target.c[key]), "")
                  for key in ("name", "brand", "inventory_number", "registration_number")
                  if key in target.c]
@@ -99,6 +118,9 @@ def records_query(table):
 
 
 def option_query(target):
+    if target.name == "boiler_units":
+        source, labels = boiler_unit_details(target)
+        return sa.select(target.c.id, *labels).select_from(source).order_by(*labels, target.c.id)
     labels = [target.c[k] for k in ("name", "brand", "power", "inventory_number",
                                     "registration_number") if k in target.c]
     return sa.select(target.c.id, *labels).order_by(*labels, target.c.id)
@@ -114,7 +136,7 @@ def selected_option(target, key):
     return record_options(db.session.execute(stmt))
 
 
-def search_options(stmt, query):
+def search_options(stmt, query, *, by_word=False):
     # Match the displayed code and label, including text copied from the picker.
     code = sa.cast(stmt.selected_columns.id, sa.String)
     number = re.match(r"^№\s*(-?\d+)\b", query)
@@ -135,7 +157,8 @@ def search_options(stmt, query):
     else:
         text = sa.func.lower(text)
     text = sa.func.replace(text, "ё", "е")
-    return stmt.where(text.contains(phrase, autoescape=True))
+    terms = phrase.split() if by_word else [phrase]
+    return stmt.where(*(text.contains(term, autoescape=True) for term in terms))
 
 
 def parse_value(column):
@@ -229,7 +252,7 @@ def data(name):
     query = request.args.get("q", "").strip()
     stmt = option_query(table) if choices else records_query(table)
     if query and choices:
-        stmt = search_options(stmt, query)
+        stmt = search_options(stmt, query, by_word=name == "boiler_units")
     elif query:
         stmt = stmt.where(sa.or_(*(sa.cast(c, sa.String).icontains(query, autoescape=True)
                                    for c in stmt.selected_columns)))

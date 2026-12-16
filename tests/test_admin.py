@@ -152,6 +152,32 @@ class AdminTest(unittest.TestCase):
         self.assertIn('data-record href="/admin/meter_types/1/edit"', result["html"])
         self.assertIn('title="№ 1">Счётчик &lt;А&gt;</a>', result["html"])
 
+    def test_boiler_unit_options(self):
+        self.post("/admin/enterprises/new", id="1", name="Тест", is_selected="1",
+                  territory_id="1", agency_id="1")
+        self.post("/admin/boiler_houses/new", enterprise_id="1", name="Озёрная")
+        self.post("/admin/boiler_models/new", brand="КВ-12", power="12")
+        self.post("/admin/boiler_types/new", name="Водогрейный")
+        self.post("/admin/boiler_units/new", boiler_house_id="1", boiler_model_id="1",
+                  boiler_type_id="1", inventory_number="ИНВ-45", registration_number="РЕГ-89")
+        label = "№ 1 · Озёрная · КВ-12 · Водогрейный · ИНВ-45 · РЕГ-89"
+        for query in ("озерная", "кв-12", "водогрейный", "ИНВ-45", "РЕГ-89", "№ 1",
+                      "кв озёрная", label, "озёрная паровой"):
+            with self.subTest(query=query):
+                result = self.client.get("/admin/boiler_units/data",
+                                         query_string={"mode": "options", "q": query}).json
+                self.assertEqual(result["options"], [] if query == "озёрная паровой" else [["1", label]])
+        form = self.post("/admin/boiler_fuels/new?fragment=1", boiler_unit_id="1")
+        self.assertIn(label, form.get_data(as_text=True))
+        self.post("/admin/energy_resource_types/new", name="Газ", unit="м³",
+                  coal_equivalent_factor="1", standard_unit="м³",
+                  standard_unit_conversion_factor="1", is_boiler_furnace_fuel="1", is_local="0")
+        self.post("/admin/boiler_fuels/new", boiler_unit_id="1", fuel_type_id="1", is_primary="1")
+        result = self.client.get("/admin/boiler_fuels/data", query_string={"q": "КВ-12"}).json
+        self.assertEqual(result["total"], 1)
+        self.assertIn('data-record href="/admin/boiler_units/1/edit"', result["html"])
+        self.assertIn(f'>{label}</a>', result["html"])
+
     def test_choice_search(self):
         types = db.metadata.tables["meter_types"]
         db.session.execute(types.insert(), [{"name": "Счётчик тепла"}, {"name": "Счетчик воды"},

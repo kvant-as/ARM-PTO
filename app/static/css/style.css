@@ -505,6 +505,7 @@ main:has(.single), dialog:has(.single) { max-width: 560px }
     text-align: left;
 }
 .choice-trigger span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.relation input[name="boiler_unit_id"] + .choice-trigger span { white-space: normal; overflow-wrap: anywhere }
 .choice-trigger .icon, .relation input[value=""] + button { color: var(--muted) }
 .choice-trigger[aria-expanded=true] .icon { color: var(--accent); rotate: 180deg }
 .choice-popup {
