@@ -16,7 +16,6 @@ const retry = generalStatus.querySelector("button");
 const actions = document.querySelector(".house-actions");
 const addHouse = document.querySelector("#add-house");
 const deleteHouse = document.querySelector("#delete-house");
-const deleteDialog = document.querySelector("#delete-house-dialog");
 const saveHouse = document.querySelector("#save-house");
 const refreshHouse = document.querySelector("#refresh-house");
 const actionStatus = document.querySelector("#action-status");
@@ -80,10 +79,8 @@ async function loadGeneral(url) {
             }
             const miniChp = form.elements.is_mini_chp;
             miniChp.indeterminate = miniChp.hasAttribute("data-unknown");
-            const electricity = form.elements.electricity_output;
             miniChp.onchange = () => {
-                electricity.disabled = !miniChp.checked;
-                electricity.closest("label").hidden = !miniChp.checked;
+                form.elements.electricity_output.readOnly = !miniChp.checked;
             };
         }
         generalStatus.hidden = true;
@@ -258,12 +255,33 @@ addHouse.onclick = () => {
     showObject(url, "new", selectedWithoutHouses);
 };
 
-refreshHouse.onclick = async () => {
-    if (!canDiscard()) return;
+function confirmHouseAction(action, form, onConfirm) {
+    const dialog = document.querySelector(`#${action}-house-dialog`);
+    const name = form.elements.namedItem("name");
+    dialog.querySelector(`#${action}-name`).textContent = form.dataset.id
+        ? name.defaultValue : name.value.trim() || "Новая котельная";
+    const code = dialog.querySelector(`#${action}-code`);
+    code.parentElement.hidden = !form.dataset.id;
+    code.textContent = form.dataset.id || "";
+    dialog.querySelector(`#${action}-enterprise`).textContent = generalInfo.querySelector(".enterprise-info dd").textContent;
+    dialog.querySelector('button[type="button"]').onclick = () => {
+        dialog.close();
+        if (form.isConnected) onConfirm();
+    };
+    dialog.showModal();
+}
+
+function refreshData() {
     dirty = false;
     notifyAction();
     loadTree(false, true);
-    if (selectedUrl) await loadGeneral(selectedUrl);
+    if (selectedUrl) loadGeneral(selectedUrl);
+}
+
+refreshHouse.onclick = () => {
+    const form = generalInfo.querySelector("form");
+    if (dirty && form) confirmHouseAction("refresh", form, refreshData);
+    else refreshData();
 };
 
 async function writeHouse(form, deleting) {
@@ -271,6 +289,7 @@ async function writeHouse(form, deleting) {
     const data = new FormData(form);
     const miniChp = form.elements.is_mini_chp;
     data.set("is_mini_chp", miniChp.indeterminate ? "" : miniChp.checked ? "1" : "0");
+    if (!miniChp.checked) data.delete("electricity_output");
     // Keep untouched legacy strings, including the distinction between blank and null.
     if (form.dataset.delete) {
         for (const field of form.querySelectorAll("input:not([type]), textarea")) {
@@ -334,12 +353,5 @@ saveHouse.onclick = () => {
 deleteHouse.onclick = () => {
     const form = generalInfo.querySelector("form[data-delete]");
     if (!form || writing) return;
-    deleteDialog.querySelector("#delete-name").textContent = title.querySelector("h2").textContent;
-    deleteDialog.querySelector("#delete-code").textContent = form.dataset.id;
-    deleteDialog.querySelector("#delete-enterprise").textContent = title.querySelector("p").textContent;
-    deleteDialog.querySelector(".remove").onclick = () => {
-        deleteDialog.close();
-        if (form.isConnected) writeHouse(form, true);
-    };
-    deleteDialog.showModal();
+    confirmHouseAction("delete", form, () => writeHouse(form, true));
 };

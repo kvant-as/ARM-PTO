@@ -179,16 +179,17 @@ def save_house(enterprise_id=None, house_id=None):
     else:
         house = current_house(house_id)
 
+    mini_chp = request.form.get("is_mini_chp", "1" if house.is_mini_chp else "0")
     values = {}
     for key, label in HOUSE_FIELDS.items():
+        if key == "electricity_output" and mini_chp != "1":
+            continue
         if house_id is not None and key not in request.form:
             continue
         try:
             values[key] = parse_value(BoilerHouse.__table__.c[key])
         except ValueError as exc:
             return {"field": key, "message": f"{label} — {exc}."}, 422
-    if not values.get("is_mini_chp", house.is_mini_chp):
-        values["electricity_output"] = None
     for key, value in values.items():
         setattr(house, key, value)
     db.session.add(house)

@@ -50,8 +50,8 @@
         <label>По ТЭ, Гкал/час
             <input name="heat_output" inputmode="decimal" value="{{ amount(house.heat_output) }}">
         </label>
-        <label{% if not house.is_mini_chp %} hidden{% endif %}>По ЭЭ, кВт/час
-            <input name="electricity_output" inputmode="decimal" value="{{ amount(house.electricity_output) if house.is_mini_chp else '' }}"{% if not house.is_mini_chp %} disabled{% endif %}>
+        <label>По ЭЭ, кВт/час
+            <input name="electricity_output" inputmode="decimal" value="{{ amount(house.electricity_output) }}"{% if not house.is_mini_chp %} readonly{% endif %}>
         </label>
     </div>
     <div class="house-fields">

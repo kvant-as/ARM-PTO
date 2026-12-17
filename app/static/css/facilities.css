@@ -92,7 +92,12 @@
     cursor: pointer;
     line-height: 1.35;
 }
-.enterprise-list summary { font-weight: 550; list-style: none }
+.enterprise-list summary {
+    font-weight: 550;
+    list-style: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
 .enterprise-list summary::-webkit-details-marker { display: none }
 .enterprise-list small { margin-left: auto }
 .enterprise-list summary .icon { color: var(--muted); transition: rotate .2s }
@@ -147,24 +152,24 @@
 .house-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
 .house-actions .button { padding: 8px 15px; min-height: 40px; font-size: 14px }
 .house-actions .button:not(.primary) { background: var(--panel) }
-#delete-house-dialog {
+dialog.house-dialog {
     width: min(460px, 94%);
     padding: clamp(16px, 4vw, 24px);
     box-shadow: var(--bevel), 0 24px 80px #06173340;
 }
-#delete-house-dialog[open] { animation: enter .16s ease-out }
-#delete-house-dialog::backdrop { backdrop-filter: blur(4px) }
-.delete-heading, .delete-actions { display: flex; align-items: center; gap: 12px }
-.delete-heading .mini {
+.house-dialog[open] { animation: enter .16s ease-out }
+.house-dialog::backdrop { backdrop-filter: blur(4px) }
+.dialog-heading, .dialog-actions { display: flex; align-items: center; gap: 12px }
+.dialog-heading .mini {
     width: 46px;
     height: 46px;
     border-radius: 15px;
-    background: color-mix(in srgb, var(--danger) 12%, transparent);
+    background: color-mix(in srgb, currentColor 12%, transparent);
 }
-.delete-heading .dismiss { align-self: flex-start }
-#delete-warning, #delete-details dt { color: var(--muted); font-size: 14px }
-#delete-warning { margin-top: 4px }
-#delete-details {
+.dialog-heading .dismiss { align-self: flex-start }
+.dialog-heading p, .dialog-details dt { color: var(--muted); font-size: 14px }
+.dialog-heading p { margin-top: 4px }
+.dialog-details {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 14px;
@@ -175,18 +180,18 @@
     border-radius: 16px;
     overflow-wrap: anywhere;
 }
-#delete-details div:last-child { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 12px }
-#delete-details dd { margin: 3px 0 0; font-weight: 550 }
-.delete-actions { justify-content: flex-end }
-.delete-actions .cancel { background: var(--panel); color: var(--ink) }
+.dialog-details div:last-child { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 12px }
+.dialog-details dd { margin: 3px 0 0; font-weight: 550 }
+.dialog-actions { justify-content: flex-end }
+.dialog-actions .cancel { background: var(--panel); color: var(--ink) }
 @media (max-width: 440px) {
-    .delete-heading { gap: 8px }
-    .delete-heading .mini { width: 36px; height: 36px; border-radius: 12px }
-    #delete-title { font-size: 18px }
-    .delete-actions .button { flex: 1; padding-inline: 8px }
+    .dialog-heading { gap: 8px }
+    .dialog-heading .mini { width: 36px; height: 36px; border-radius: 12px }
+    .dialog-heading h2 { font-size: 18px }
+    .dialog-actions .button { flex: 1; padding-inline: 8px }
 }
 @media (prefers-reduced-transparency: reduce) {
-    #delete-house-dialog::backdrop { backdrop-filter: none }
+    .house-dialog::backdrop { backdrop-filter: none }
 }
 #action-status { margin: 12px 16px 0; padding: 8px 12px; background: var(--hover); border-radius: var(--small); font-size: 14px }
 .house-fields [aria-invalid=true] { border-color: var(--danger) }
@@ -217,6 +222,7 @@
     padding: 7px 10px;
     font-variant-numeric: tabular-nums;
 }
+.house-fields input[readonly] { background: var(--control); color: var(--muted) }
 .house-fields .mini-chp { align-self: end; min-height: 38px; color: var(--ink); font-size: 15px; cursor: pointer }
 .mini-chp input {
     appearance: none;

@@ -10,7 +10,7 @@
     <div class="house-actions" role="group" aria-label="Действия с котельной">
         <button id="add-house" type="button" class="button" hidden>{{ icon('plus', 17) }}Добавить</button>
         <button id="delete-house" type="button" class="button danger" aria-haspopup="dialog" hidden>{{ icon('trash', 17) }}Удалить</button>
-        <button id="refresh-house" type="button" class="button">{{ icon('refresh', 17) }}Обновить</button>
+        <button id="refresh-house" type="button" class="button" aria-haspopup="dialog">{{ icon('refresh', 17) }}Обновить</button>
         <button id="save-house" type="button" class="button primary">{{ icon('save', 17) }}Сохранить</button>
     </div>
 </div>
@@ -76,27 +76,33 @@
         </div>
     </section>
 </div>
-<dialog id="delete-house-dialog" closedby="any" aria-labelledby="delete-title" aria-describedby="delete-warning delete-details">
+{% for action, symbol, heading, warning, label in [
+    ('delete', 'trash', 'Удалить котельную?', 'Это действие нельзя отменить.', 'Удалить'),
+    ('refresh', 'refresh', 'Обновить данные?', 'Несохранённые изменения будут потеряны.', 'Обновить')
+] %}
+<dialog id="{{ action }}-house-dialog" class="house-dialog" closedby="any"
+        aria-labelledby="{{ action }}-title" aria-describedby="{{ action }}-warning {{ action }}-details">
     <form method="dialog">
-        <div class="delete-heading">
-            <span class="mini danger">{{ icon('trash', 24) }}</span>
+        <div class="dialog-heading">
+            <span class="mini {{ 'danger' if action == 'delete' else 'color-0' }}">{{ icon(symbol, 24) }}</span>
             <div>
-                <h2 id="delete-title">Удалить котельную?</h2>
-                <p id="delete-warning">Это действие нельзя отменить.</p>
+                <h2 id="{{ action }}-title">{{ heading }}</h2>
+                <p id="{{ action }}-warning">{{ warning }}</p>
             </div>
             <button type="submit" class="dismiss" aria-label="Закрыть">{{ icon('close', 18) }}</button>
         </div>
-        <dl id="delete-details">
-            <div><dt>Котельная</dt><dd id="delete-name"></dd></div>
-            <div><dt>Код</dt><dd id="delete-code"></dd></div>
-            <div><dt>Предприятие</dt><dd id="delete-enterprise"></dd></div>
+        <dl class="dialog-details" id="{{ action }}-details">
+            <div><dt>Котельная</dt><dd id="{{ action }}-name"></dd></div>
+            <div><dt>Код</dt><dd id="{{ action }}-code"></dd></div>
+            <div><dt>Предприятие</dt><dd id="{{ action }}-enterprise"></dd></div>
         </dl>
-        <div class="delete-actions">
+        <div class="dialog-actions">
             <button type="submit" class="button cancel" autofocus>Отмена</button>
-            <button type="button" class="button remove">{{ icon('trash', 17) }}Удалить</button>
+            <button type="button" class="button {{ 'remove' if action == 'delete' else 'primary' }}">{{ icon(symbol, 17) }}{{ label }}</button>
         </div>
     </form>
 </dialog>
+{% endfor %}
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/facilities.js') }}"></script>

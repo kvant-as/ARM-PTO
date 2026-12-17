@@ -37,11 +37,13 @@ class FacilitiesTest(unittest.TestCase):
         self.assertEqual(page.count('role="tab"'), 4)
         self.assertEqual(page.count('role="tabpanel"'), 4)
         for action in ("Обновить", "Сохранить"):
-            self.assertRegex(page, f'<button id="[^"]+" type="button" class="[^"]+">.*{action}</button>')
+            self.assertRegex(page, f'<button id="[^"]+" type="button" class="[^"]+"(?: aria-haspopup="dialog")?>.*{action}</button>')
         for action in ("Добавить", "Удалить"):
             self.assertRegex(page, f'<button id="[^"]+" type="button" class="[^"]+"[^>]* hidden>.*{action}</button>')
         self.assertIn('<dialog id="delete-house-dialog"', page)
-        self.assertIn('autofocus>Отмена</button>', page)
+        self.assertIn('<dialog id="refresh-house-dialog"', page)
+        self.assertIn("Несохранённые изменения будут потеряны.", page)
+        self.assertEqual(page.count('autofocus>Отмена</button>'), 2)
         for path in ("/facilities/", "/facilities/enterprises?all=1",
                      "/facilities/enterprises/1/general", "/facilities/boiler-houses/1/general"):
             remote = self.client.get(path, environ_overrides={"REMOTE_ADDR": "192.0.2.1"})
@@ -158,6 +160,7 @@ class FacilitiesTest(unittest.TestCase):
                             ("electricity_output", "12,50"), ("connected_heat_load", "5,75")):
             self.assertRegex(page, f'<input name="{name}"[^>]*value="{value}"')
         self.assertIn('name="is_mini_chp" checked', page)
+        self.assertNotIn("readonly", page)
         self.assertIn('Запись &lt;тест&gt;</textarea>', page)
         self.assertIn("По ЭЭ, кВт/час", page)
         self.assertIn('action="/facilities/boiler-houses/12/save"', page)
@@ -172,18 +175,17 @@ class FacilitiesTest(unittest.TestCase):
         self.assertNotIn("<input", enterprise)
         self.assertNotIn("Северная", enterprise)
 
-    def test_general_without_electricity(self):
+    def test_electricity_readonly_without_mini_chp(self):
         self.enterprise(1, "Теплосеть")
         db.session.add_all([
             BoilerHouse(id=1, enterprise_id=1, name="Первая", is_mini_chp=False, electricity_output=15),
             BoilerHouse(id=2, enterprise_id=1, name="Вторая", is_mini_chp=None),
         ])
         db.session.commit()
-        for key in (1, 2):
+        for key, value in ((1, "15,00"), (2, "")):
             page = self.client.get(f"/facilities/boiler-houses/{key}/general").get_data(as_text=True)
-            self.assertIn("<label hidden>По ЭЭ", page)
-            self.assertIn('name="electricity_output" inputmode="decimal" value="" disabled', page)
-            self.assertNotIn("15,00", page)
+            self.assertIn("<label>По ЭЭ", page)
+            self.assertIn(f'name="electricity_output" inputmode="decimal" value="{value}" readonly', page)
             self.assertNotIn("checked", page)
             self.assertIn("<dd>—</dd>", page)
         self.assertEqual(self.client.get("/facilities/boiler-houses/3/general").status_code, 404)
@@ -222,7 +224,8 @@ class FacilitiesTest(unittest.TestCase):
         })
         self.assertEqual(update.status_code, 200)
         self.assertEqual(house.name, "Южная")
-        self.assertIsNone(house.electricity_output)
+        self.assertFalse(house.is_mini_chp)
+        self.assertEqual(house.electricity_output, Decimal("2.30"))
         self.assertTrue(house.meters_heat_for_heating)
         self.assertEqual(house.enterprise_id, 7)
         self.assertEqual(house.registration_number, "А-12")
