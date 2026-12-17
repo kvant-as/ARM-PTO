@@ -143,6 +143,8 @@ nav a, .segmented button, .button, .filter-chip {
     border-radius: var(--pill);
     font-weight: 550;
     justify-content: center;
+}
+.transitions-ready :is(nav a, .segmented button, .button, .filter-chip) {
     transition: transform var(--spring), background-color .22s, color .22s, box-shadow .22s;
 }
 nav a { padding: 11px 16px; color: inherit; letter-spacing: -.015em; white-space: nowrap }

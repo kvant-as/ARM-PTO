@@ -241,3 +241,8 @@ function installLenses() {
     document.querySelectorAll(".lens").forEach(element => observer.observe(element));
 }
 installLenses();
+
+// Paint the themed controls once before allowing transitions from their initial colors.
+requestAnimationFrame(() => {
+    requestAnimationFrame(() => document.documentElement.classList.add("transitions-ready"));
+});
