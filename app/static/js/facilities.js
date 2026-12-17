@@ -17,6 +17,7 @@ const retry = generalStatus.querySelector("button");
 const unitsPanel = document.querySelector("#panel-units");
 const unitsInfo = document.querySelector("#units-info");
 const unitsStatus = document.querySelector("#units-status");
+const addUnit = document.querySelector("#add-unit");
 const actions = document.querySelector(".house-actions");
 const addHouse = document.querySelector("#add-house");
 const deleteHouse = document.querySelector("#delete-house");
@@ -27,10 +28,12 @@ const actionStatus = document.querySelector("#action-status");
 let generalRequest;
 let unitsRequest;
 let unitsUrl;
+let houseTab = tabs[0];
 let selectedUrl;
 let selectedKind;
 let selectedWithoutHouses = false;
 let dirty = false;
+let houseDirty = false;
 let writing = false;
 
 function notifyAction(text = "", error = false) {
@@ -45,7 +48,7 @@ function confirmDiscard(proceed) {
 }
 
 generalInfo.addEventListener("input", event => {
-    dirty = true;
+    houseDirty = dirty = true;
     event.target.removeAttribute("aria-invalid");
     notifyAction();
 });
@@ -74,6 +77,7 @@ async function loadGeneral(url) {
     generalRequest = new AbortController();
     const {signal} = generalRequest;
     addHouse.disabled = true;
+    unitsInfo.inert = addUnit.disabled = true;
     generalInfo.replaceChildren();
     generalPanel.scrollTop = 0;
     generalStatus.hidden = false;
@@ -87,6 +91,8 @@ async function loadGeneral(url) {
         generalInfo.innerHTML = html;
         addHouse.disabled = false;
         const form = generalInfo.querySelector("form");
+        unitsInfo.inert = !form;
+        addUnit.disabled = !form || !unitsInfo.querySelector("table");
         if (form) {
             form.onsubmit = event => {
                 event.preventDefault();
@@ -117,9 +123,12 @@ async function loadGeneral(url) {
 function resetUnits() {
     unitsRequest?.abort();
     unitsRequest = null;
+    if (unitsInfo.querySelector(".choice-popup")) closeChoices?.(false);
     unitsInfo.replaceChildren();
+    document.querySelector("#units-hint").textContent = "";
     unitsStatus.hidden = true;
-    unitsPanel.scrollTo(0, 0);
+    addUnit.disabled = true;
+    unitsInfo.scrollTo(0, 0);
 }
 
 async function loadUnits() {
@@ -129,7 +138,10 @@ async function loadUnits() {
     unitsStatus.hidden = true;
     try {
         const html = await fetchWithSkeleton(unitsUrl, {target: unitsInfo, layout: "table", signal});
-        if (!signal.aborted) unitsInfo.innerHTML = html;
+        if (signal.aborted) return;
+        unitsInfo.innerHTML = html;
+        setupUnitTable();
+        addUnit.disabled = unitsInfo.inert;
     } catch (error) {
         if (!signal.aborted) unitsStatus.hidden = false;
     } finally {
@@ -139,12 +151,15 @@ async function loadUnits() {
 unitsStatus.querySelector("button").onclick = loadUnits;
 
 function selectTab(selected) {
+    if (selectedKind === "house") houseTab = selected;
     for (const tab of tabs) {
         const active = tab === selected;
         tab.setAttribute("aria-selected", active);
         tab.tabIndex = active ? 0 : -1;
         document.getElementById(tab.getAttribute("aria-controls")).hidden = !active;
     }
+    addHouse.hidden = selectedKind !== "enterprise" && selectedKind !== "house";
+    deleteHouse.hidden = selectedKind !== "house";
     loadUnits();
 }
 
@@ -175,22 +190,20 @@ function showObject(url, kind, {withoutHouses = false, units} = {}) {
     selectedUrl = url;
     selectedKind = kind;
     selectedWithoutHouses = withoutHouses;
-    dirty = false;
+    houseDirty = dirty = false;
     notifyAction();
-    addHouse.hidden = kind !== "enterprise" && kind !== "house";
-    deleteHouse.hidden = kind !== "house";
     placeholder.hidden = !!url;
     house.hidden = !url;
+    const isHouse = kind === "house";
+    selectTab(isHouse ? houseTab : tabs[0]);
     if (!url) {
         generalRequest?.abort();
         generalInfo.replaceChildren();
         return;
     }
-    const isHouse = kind === "house";
     title.hidden = tabList.hidden = !isHouse;
     generalPanel.setAttribute("role", isHouse ? "tabpanel" : "region");
     generalPanel.setAttribute("aria-labelledby", isHouse ? "tab-general" : "enterprise-heading");
-    selectTab(tabs[0]);
     return loadGeneral(url);
 }
 
@@ -355,7 +368,7 @@ function confirmHouseAction(action, form, onConfirm) {
 }
 
 function refreshData() {
-    dirty = false;
+    houseDirty = dirty = false;
     notifyAction();
     loadTree(false, true);
     if (selectedUrl) loadGeneral(selectedUrl);
@@ -369,18 +382,83 @@ refreshHouse.onclick = () => {
     else refreshData();
 };
 
-async function writeHouse(form, deleting) {
-    if (writing) return;
-    const data = new FormData(form);
-    const miniChp = form.elements.is_mini_chp;
-    data.set("is_mini_chp", miniChp.indeterminate ? "" : miniChp.checked ? "1" : "0");
-    if (!miniChp.checked) data.delete("electricity_output");
-    // Keep untouched legacy strings, including the distinction between blank and null.
-    if (form.dataset.delete) {
-        for (const field of form.querySelectorAll("input:not([type]), textarea")) {
-            if (field.value === field.defaultValue) data.delete(field.name);
-        }
+const previewTable = document.querySelector("#save-preview table");
+const houseLabels = JSON.parse(previewTable.dataset.labels);
+
+function previewGroup(title, changes) {
+    const group = previewTable.createTBody();
+    const heading = document.createElement("th");
+    heading.scope = "rowgroup";
+    heading.colSpan = 3;
+    heading.textContent = title;
+    group.insertRow().append(heading);
+    for (const [label, before, after] of changes) {
+        const row = group.insertRow();
+        for (const value of [label, before, after]) row.insertCell().textContent = value || "—";
     }
+}
+
+function prepareSave(form) {
+    for (const group of [...previewTable.tBodies]) group.remove();
+    const data = new FormData(form);
+    const changes = [];
+    const creating = !form.dataset.id;
+    for (const field of form.querySelectorAll(".house-fields [name]")) {
+        const name = field.name;
+        let before = creating ? "" : field.defaultValue;
+        let after = field.value.trim();
+        if (field.type === "checkbox") {
+            before = creating || field.hasAttribute("data-unknown") ? "" : field.defaultChecked ? "Да" : "Нет";
+            after = field.indeterminate ? "" : field.checked ? "Да" : "Нет";
+            data.set(name, field.indeterminate ? "" : field.checked ? "1" : "0");
+        }
+        if (field.readOnly || before === after || (field.type !== "checkbox" && field.value === before)) {
+            data.delete(name);
+            continue;
+        }
+        changes.push([houseLabels[name], before, after]);
+    }
+    if (changes.length) previewGroup(creating ? "Новая котельная" : "Общие сведения", changes);
+
+    const changedRows = [...unitsInfo.querySelectorAll(".unit-dirty")];
+    let added = 0;
+    for (const row of changedRows) {
+        const values = unitChanges(row);
+        const fields = [];
+        for (const input of row.querySelectorAll("input[name]")) {
+            if (!(input.name in values)) continue;
+            if (input.type === "hidden") {
+                const button = input.nextElementSibling;
+                const before = input.dataset.original ? input.dataset.originalLabel + " · № " + input.dataset.original : "";
+                const after = input.value ? button.querySelector("span").textContent + " · № " + input.value : "";
+                fields.push([button.getAttribute("aria-label"), before, after]);
+            } else {
+                fields.push([input.getAttribute("aria-label"), input.dataset.original, input.value.trim()]);
+            }
+        }
+        const brand = row.querySelector('[name="boiler_model_id"]');
+        const title = values.id ? "Котлоагрегат № " + values.id + " · " + brand.dataset.originalLabel
+            : "Новый котлоагрегат · " + (++added);
+        previewGroup(title, fields);
+        data.append("unit_changes", JSON.stringify(values));
+    }
+    if (!changes.length && !changedRows.length) return null;
+    return {data, changedRows, unitsOnly: !changes.length};
+}
+
+function showUnitError(row, name) {
+    selectTab(document.querySelector("#tab-units"));
+    revealUnitTable();
+    const input = row.querySelector(`input[name="${name}"]`);
+    const control = input.type === "hidden" ? input.nextElementSibling : input;
+    control.setAttribute("aria-invalid", "true");
+    requestAnimationFrame(() => control.focus());
+}
+
+async function writeHouse(form, save) {
+    if (writing) return;
+    const deleting = !save;
+    const {data, changedRows, unitsOnly} = save || {data: new FormData(form), changedRows: []};
     writing = true;
     actions.inert = true;
     document.querySelector(".facilities").inert = true;
@@ -389,9 +467,12 @@ async function writeHouse(form, deleting) {
         const response = await fetch(deleting ? form.dataset.delete : form.action, {method: "POST", body: data});
         const result = await response.json().catch(() => ({}));
         if (!response.ok) {
-            const field = form.elements.namedItem(result.field);
-            if (field) {
+            const row = changedRows[result.unit_index];
+            if (row) {
+                showUnitError(row, result.field);
+            } else if (result.field) {
                 selectTab(tabs[0]);
+                const field = form.elements.namedItem(result.field);
                 field.setAttribute("aria-invalid", "true");
                 requestAnimationFrame(() => field.focus());
             }
@@ -401,7 +482,12 @@ async function writeHouse(form, deleting) {
             return;
         }
         if (!result.url) throw new Error();
-        dirty = false;
+        houseDirty = dirty = false;
+        if (unitsOnly) {
+            notifyAction(result.message);
+            await reloadSavedUnits(changedRows.some(row => !row.dataset.unit));
+            return;
+        }
         if (deleting) {
             if (!showAll.checked && !result.has_houses) showObject(null);
             else showObject(result.url, "enterprise", {withoutHouses: !result.has_houses});
@@ -432,11 +518,24 @@ saveHouse.onclick = () => {
         form.reportValidity();
         return;
     }
-    writeHouse(form, false);
+    const missing = unitsInfo.querySelector('.relation input[value=""] + [data-required]');
+    if (missing) {
+        showUnitError(missing.closest("[data-unit]"), missing.previousElementSibling.name);
+        notifyAction("Выберите марку и тип для каждого котлоагрегата.", true);
+        return;
+    }
+    const save = prepareSave(form);
+    if (!save) {
+        houseDirty = dirty = false;
+        notifyAction("Нет изменений для сохранения.");
+        return;
+    }
+    confirmHouseAction("save", form, () => writeHouse(form, save));
+    previewTable.parentElement.scrollTop = 0;
 };
 
 deleteHouse.onclick = () => {
     const form = generalInfo.querySelector("form[data-delete]");
     if (!form || writing) return;
-    confirmHouseAction("delete", form, () => writeHouse(form, true));
+    confirmHouseAction("delete", form, () => writeHouse(form));
 };

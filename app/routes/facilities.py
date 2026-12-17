@@ -1,3 +1,4 @@
+import json
 from collections import defaultdict
 from hashlib import sha256
 
@@ -12,8 +13,9 @@ from app.models import (
     Enterprise, MeasurementUnit, Territory,
 )
 from app.routes.admin import (
-    is_local_request, normalized_text, parse_value, private_response, search_options,
+    display, field_type, is_local_request, normalized_text, parse_value, private_response, search_options,
 )
+from app.routes.admin_labels import LABELS, TITLES
 
 
 facilities_bp = Blueprint("facilities", __name__, url_prefix="/facilities")
@@ -28,6 +30,18 @@ HOUSE_FIELDS = {
     "electricity_output": "Производительность по ЭЭ",
     "connected_heat_load": "Присоединённая тепловая нагрузка",
     "notes": "Примечания",
+}
+UNIT_COLUMNS = [BoilerUnit.__table__.c[key] for key in (
+    "boiler_model_id", "boiler_type_id", "inventory_number", "registration_number",
+    "commissioning_year", "burner_id", "thermal_power_unit_id", "rated_thermal_power",
+    "primary_thermal_efficiency", "backup_thermal_efficiency",
+    "electrical_power_unit_id", "rated_electrical_power",
+    "primary_electrical_efficiency", "backup_electrical_efficiency",
+)]
+UNIT_LABELS = {
+    **LABELS, "boiler_model_id": "Марка", "boiler_type_id": "Тип", "burner_id": "Горелка",
+    "thermal_power_unit_id": "Единица тепловой мощности",
+    "electrical_power_unit_id": "Единица электрической мощности",
 }
 
 
@@ -98,7 +112,7 @@ def enterprise_tree(show_all=False, query="", offset=0, limit=PAGE_SIZE, sort=""
 
 @facilities_bp.get("/")
 def index():
-    return render_template("facilities/index.html", **enterprise_tree())
+    return render_template("facilities/index.html", house_fields=HOUSE_FIELDS, **enterprise_tree())
 
 
 @facilities_bp.get("/enterprises")
@@ -169,13 +183,10 @@ def units(house_id):
     electrical = aliased(MeasurementUnit)
     stmt = (
         sa.select(
-            BoilerModel.brand, BoilerType.name.label("type_name"),
-            BoilerUnit.inventory_number, BoilerUnit.registration_number, BoilerUnit.commissioning_year,
-            BurnerModel.brand.label("burner"),
-            thermal.name.label("thermal_unit"), BoilerUnit.rated_thermal_power,
-            BoilerUnit.primary_thermal_efficiency, BoilerUnit.backup_thermal_efficiency,
-            electrical.name.label("electrical_unit"), BoilerUnit.rated_electrical_power,
-            BoilerUnit.primary_electrical_efficiency, BoilerUnit.backup_electrical_efficiency,
+            *BoilerUnit.__table__.c,
+            BoilerModel.brand.label("boiler_model_id_label"), BoilerType.name.label("boiler_type_id_label"),
+            BurnerModel.brand.label("burner_id_label"), thermal.name.label("thermal_power_unit_id_label"),
+            electrical.name.label("electrical_power_unit_id_label"),
         )
         .select_from(BoilerUnit)
         .outerjoin(BoilerModel)
@@ -186,10 +197,86 @@ def units(house_id):
         .where(BoilerUnit.boiler_house_id == house_id)
         .order_by(BoilerUnit.id)
     )
-    rows = db.session.execute(stmt).all()
+    rows = db.session.execute(stmt).mappings().all()
     if not rows and db.session.get(BoilerHouse, house_id) is None:
         abort(404)
-    return render_template("facilities/units.html", units=rows)
+    return render_template(
+        "facilities/units.html", units=rows, house_id=house_id, columns=UNIT_COLUMNS,
+        labels=UNIT_LABELS, titles=TITLES, field_type=field_type, unit_version=unit_version,
+    )
+
+
+def unit_version(row):
+    values = tuple(row[c.name] for c in BoilerUnit.__table__.columns)
+    return sha256(repr(values).encode()).hexdigest()
+
+
+def current_unit(house_id, unit_id, version=None):
+    if not -(2**31) <= house_id < 2**31 or not -(2**31) <= unit_id < 2**31:
+        abort(404)
+    stmt = sa.select(BoilerUnit).where(BoilerUnit.id == unit_id, BoilerUnit.boiler_house_id == house_id)
+    if request.method == "POST":
+        stmt = stmt.with_for_update()
+    unit = db.session.scalar(stmt)
+    if unit is None:
+        abort(404)
+    if request.method == "POST" and version != unit_version(vars(unit)):
+        abort(409, f"Котлоагрегат № {unit_id} изменился. Обновите данные.")
+    return unit
+
+
+def prepare_units(house_id, changes):
+    # Validate the whole batch before changing any objects in the session.
+    pending = []
+    for index, raw in enumerate(changes):
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            abort(400)
+        if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
+            abort(400)
+        key = data.get("id")
+        if key:
+            try:
+                unit_id = int(key)
+            except ValueError:
+                abort(400)
+            unit = current_unit(house_id, unit_id, data.get("version"))
+        else:
+            unit = BoilerUnit(boiler_house_id=house_id)
+        values = {}
+        for column in UNIT_COLUMNS:
+            name = column.name
+            if key and (name not in data or data[name] == display(getattr(unit, name))):
+                continue
+            try:
+                value = parse_value(column, data)
+                if column.foreign_keys and value is not None:
+                    target = next(iter(column.foreign_keys)).column
+                    if db.session.scalar(sa.select(target).where(target == value)) is None:
+                        raise ValueError("запись не найдена, выберите другую")
+                values[name] = value
+            except ValueError as exc:
+                return [], {"unit_index": index, "field": name, "message": f"{UNIT_LABELS[name]} — {exc}."}
+        pending.append((unit, values))
+    return pending, None
+
+
+@facilities_bp.route("/boiler-houses/<int(signed=True):house_id>/units/<int(signed=True):unit_id>/delete",
+                     methods=["GET", "POST"])
+def delete_unit(house_id, unit_id):
+    unit = current_unit(house_id, unit_id, request.form.get("version"))
+    if request.method == "POST":
+        try:
+            db.session.delete(unit)
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            return {"message": "Удаление невозможно. У котлоагрегата есть связанные записи."}, 409
+        return {"message": "Котлоагрегат удалён."}
+    model = db.session.get(BoilerModel, unit.boiler_model_id)
+    return render_template("facilities/unit_delete.html", house=db.session.get(BoilerHouse, house_id),
+                           row=unit, model=model, version=unit_version(vars(unit)))
 
 
 def current_house(house_id):
@@ -229,6 +316,16 @@ def save_house(enterprise_id=None, house_id=None):
             values[key] = parse_value(BoilerHouse.__table__.c[key])
         except ValueError as exc:
             return {"field": key, "message": f"{label} — {exc}."}, 422
+    changes = request.form.getlist("unit_changes")
+    if changes and house_id is None:
+        abort(400)
+    pending, error = prepare_units(house_id, changes)
+    if error:
+        return error, 422
+    for unit, fields in pending:
+        for key, value in fields.items():
+            setattr(unit, key, value)
+        db.session.add(unit)
     for key, value in values.items():
         setattr(house, key, value)
     db.session.add(house)
@@ -243,6 +340,8 @@ def save_house(enterprise_id=None, house_id=None):
         db.session.commit()
     except (IntegrityError, DataError):
         db.session.rollback()
+        if pending:
+            return {"message": "Не удалось сохранить изменения. Проверьте данные котельной и котлоагрегатов."}, 422
         return {"message": "Не удалось сохранить котельную. Проверьте данные и выбранное предприятие."}, 422
     return result, 201 if house_id is None else 200
 

@@ -1,0 +1,23 @@
+{% from "ui.html" import icon %}
+<div class="editor compact">
+    <div class="editor-head">
+        <span class="mini danger">{{ icon('trash', 24) }}</span>
+        <div>
+            <h2>Удалить котлоагрегат № {{ row.id }}?</h2>
+            <p>Это действие нельзя отменить.</p>
+        </div>
+        <button type="button" class="dismiss" aria-label="Закрыть">{{ icon('close') }}</button>
+    </div>
+    <dl class="record-summary">
+        <dt>Котельная</dt><dd>{{ house.name }} · № {{ house.id }}</dd>
+        <dt>Марка</dt><dd>{{ model.brand or '—' }}</dd>
+        <dt>Инвентарный номер</dt><dd>{{ row.inventory_number or '—' }}</dd>
+        <dt>Регистрационный номер</dt><dd>{{ row.registration_number or '—' }}</dd>
+    </dl>
+    <form method="post" class="bar">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="version" value="{{ version }}">
+        <button type="button" class="button cancel" autofocus>Отмена</button>
+        <button type="submit" class="button remove">{{ icon('trash', 17) }}Удалить</button>
+    </form>
+</div>

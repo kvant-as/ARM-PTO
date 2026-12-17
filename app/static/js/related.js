@@ -44,8 +44,10 @@ function setupEditor(root, url, cancel, saved) {
         let data;
         try {
             const response = await fetch(url, {method: "POST", body, redirect: "error"});
-            if (response.status === 400 && response.headers.get("content-type")?.includes("application/json")) {
-                const {message} = await response.json();
+            if (response.status === 404 || ([400, 409].includes(response.status) &&
+                response.headers.get("content-type")?.includes("application/json"))) {
+                const message = response.status === 404 ? "Запись не найдена. Закройте форму и обновите данные."
+                    : (await response.json()).message;
                 const error = root.querySelector("[role=alert]") || document.createElement("p");
                 error.setAttribute("role", "alert");
                 error.className = "error";

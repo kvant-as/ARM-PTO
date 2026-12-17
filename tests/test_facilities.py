@@ -1,3 +1,4 @@
+import json
 import re
 import unittest
 from decimal import Decimal
@@ -6,7 +7,7 @@ import sqlalchemy as sa
 
 from app import create_app, db
 from app.models import (
-    Agency, BoilerHouse, BoilerModel, BoilerType, BoilerUnit, BurnerModel, Enterprise,
+    Agency, BoilerFuel, BoilerHouse, BoilerModel, BoilerType, BoilerUnit, BurnerModel, Enterprise,
     MeasurementUnit, Pump, PumpModel, PumpType, Territory,
 )
 from app.routes.facilities import PAGE_SIZE
@@ -43,10 +44,13 @@ class FacilitiesTest(unittest.TestCase):
             self.assertRegex(page, f'<button id="[^"]+" type="button" class="[^"]+"(?: aria-haspopup="dialog")?>.*{action}</button>')
         for action in ("Добавить", "Удалить"):
             self.assertRegex(page, f'<button id="[^"]+" type="button" class="[^"]+"[^>]* hidden>.*{action}</button>')
-        for action in ("delete", "refresh", "discard", "leave"):
+        for action in ("delete", "refresh", "discard", "leave", "save"):
             self.assertIn(f'<dialog id="{action}-house-dialog"', page)
         self.assertIn("Несохранённые изменения будут потеряны.", page)
-        self.assertEqual(page.count('autofocus>Отмена</button>'), 3)
+        self.assertEqual(page.count('autofocus>Отмена</button>'), 4)
+        self.assertIn('id="save-preview"', page)
+        self.assertIn('scope="col">Станет</th>', page)
+        self.assertIn('id="units-divider" role="separator"', page)
         self.assertIn('autofocus>Остаться</button>', page)
         for path in ("/facilities/", "/facilities/enterprises?all=1",
                      "/facilities/enterprises/1/general", "/facilities/boiler-houses/1/general",
@@ -204,14 +208,20 @@ class FacilitiesTest(unittest.TestCase):
         path = "/facilities/boiler-houses/1/units"
         self.assertIn(f'data-units="{path}"', self.client.get("/facilities/").get_data(as_text=True))
         page = self.client.get(path).get_data(as_text=True)
-        self.assertEqual(page.count('scope="col"'), 14)
+        self.assertEqual(page.count('scope="col"'), 15)
+        self.assertIn('id="new-unit-row"', page)
+        self.assertIn('data-delete-unit="/facilities/boiler-houses/1/units/1/delete"', page)
         self.assertEqual(re.findall(r'<th colspan="4" scope="colgroup">(.*?)</th>', page),
                          ["Выработка тепловой энергии", "Выработка электроэнергии"])
         self.assertEqual(page.count(">КПД, %</th>"), 2)
-        self.assertEqual(re.findall(r"<td>(.*?)</td>", page), [
-            "ДЕ-25", "Паровой", "002", "Р-778", "1982", "ГМГ-4",
-            "Гкал/час", "16,03", "89,25", "85", "МВт", "3,869", "40", "35",
-            "ДЕ-25", "Паровой", "—", "—", "—", "—", "—", "10", "0", "—", "—", "0", "—", "—",
+        body = page.split("<tbody>")[1].split("</tbody>")[0]
+        self.assertEqual(body.count('class="choice-trigger"'), 10)
+        self.assertEqual(re.findall(r'<span>(.*?)</span>', body), [
+            "ДЕ-25", "Паровой", "ГМГ-4", "Гкал/час", "МВт", "ДЕ-25", "Паровой", "—", "—", "—",
+        ])
+        self.assertEqual(re.findall(r'<input name="[^"]+"[^>]*value="([^"]*)"', body), [
+            "002", "Р-778", "1982", "16,03", "89,25", "85", "3,869", "40", "35",
+            "", "", "", "10", "0", "", "0", "", "",
         ])
 
     def test_empty_and_missing_house_units(self):
@@ -220,7 +230,7 @@ class FacilitiesTest(unittest.TestCase):
         db.session.commit()
         page = self.client.get("/facilities/boiler-houses/1/units").get_data(as_text=True)
         self.assertIn("У этой котельной нет котлоагрегатов", page)
-        self.assertNotIn("<td>", page)
+        self.assertNotIn("<td>", page.split("</tbody>")[0])
         self.assertEqual(self.client.get("/facilities/boiler-houses/2/units").status_code, 404)
 
     def test_electricity_readonly_without_mini_chp(self):
@@ -243,6 +253,115 @@ class FacilitiesTest(unittest.TestCase):
     def form_tokens(self, path):
         page = self.client.get(path).get_data(as_text=True)
         return dict(re.findall(r'name="(csrf_token|version)" value="([^"]+)"', page))
+
+    def unit_fixture(self):
+        self.enterprise(1, "Теплосеть")
+        db.session.add_all([
+            BoilerHouse(id=1, enterprise_id=1, name="Северная"),
+            BoilerHouse(id=2, enterprise_id=1, name="Южная"),
+            BoilerModel(id=1, brand="ДЕ-25", power=25),
+            BoilerType(id=1, name="Паровой"),
+            BurnerModel(id=1, brand="ГМГ-4", power=4),
+            MeasurementUnit(id=1, name="Гкал/час"),
+            MeasurementUnit(id=2, name="МВт"),
+        ])
+        db.session.commit()
+        return "/facilities/boiler-houses/1/units/"
+
+    def test_create_edit_delete_unit(self):
+        base = self.unit_fixture()
+        save = "/facilities/boiler-houses/1/save"
+        form = self.client.get(base.rstrip("/")).get_data(as_text=True)
+        self.assertNotIn('name="boiler_house_id"', form)
+        self.assertEqual(form.count('class="choice-trigger"'), 5)
+        for table in ("boiler_models", "boiler_types", "burner_models", "measurement_units"):
+            self.assertIn(f'data-options="/admin/{table}/data?mode=options"', form)
+            self.assertIn(f'data-url="/admin/{table}/new?related=1"', form)
+        token = self.form_tokens("/facilities/boiler-houses/1/general")
+        added = self.client.post("/admin/boiler_types/new?related=1", data={**token, "name": "Новый тип"})
+        self.assertEqual(added.status_code, 201)
+        result = self.client.post(save, data={**token, "unit_changes": json.dumps({
+            "boiler_house_id": "2", "boiler_type_id": added.json["code"], "boiler_model_id": "1",
+            "burner_id": "1", "inventory_number": "002", "registration_number": "А-20",
+            "thermal_power_unit_id": "1", "rated_thermal_power": "16,03", "commissioning_year": "1997",
+            "electrical_power_unit_id": "2", "rated_electrical_power": "1.045",
+            "primary_thermal_efficiency": "89,75", "backup_thermal_efficiency": "81",
+            "primary_electrical_efficiency": "35", "backup_electrical_efficiency": "0",
+        })})
+        self.assertEqual(result.status_code, 200)
+        unit = db.session.execute(sa.select(BoilerUnit)).scalar_one()
+        self.assertEqual(unit.boiler_house_id, 1)
+        self.assertEqual(unit.boiler_type_id, int(added.json["code"]))
+        self.assertEqual(unit.rated_thermal_power, Decimal("16.03"))
+        self.assertEqual(unit.rated_electrical_power, Decimal("1.045"))
+        self.assertEqual(unit.backup_electrical_efficiency, 0)
+        delete = f"{base}{unit.id}/delete"
+        page = self.client.get(base.rstrip("/")).get_data(as_text=True)
+        for label in ("ДЕ-25", "Новый тип", "ГМГ-4", "Гкал/час", "МВт"):
+            self.assertIn(label, page)
+        version = re.search(r'data-version="([^"]+)"', page)[1]
+        original = self.form_tokens(delete)
+        self.assertEqual(original["version"], version)
+        changes = json.dumps({
+            "id": str(unit.id), "version": version, "boiler_house_id": "2", "burner_id": "",
+            "inventory_number": "003", "boiler_type_id": "1", "backup_electrical_efficiency": "12,34",
+        })
+        other_token = self.form_tokens("/facilities/boiler-houses/2/general")
+        wrong = self.client.post("/facilities/boiler-houses/2/save", data={**other_token, "unit_changes": changes})
+        self.assertEqual(wrong.status_code, 404)
+        update = self.client.post(save, data={**token, "unit_changes": changes})
+        self.assertEqual(update.status_code, 200)
+        self.assertEqual(unit.boiler_house_id, 1)
+        self.assertEqual(unit.boiler_type_id, 1)
+        self.assertIsNone(unit.burner_id)
+        self.assertEqual(unit.backup_electrical_efficiency, Decimal("12.34"))
+        self.assertEqual(unit.inventory_number, "003")
+        self.assertEqual(unit.registration_number, "А-20")
+        self.assertEqual(self.client.post(save, data={**token, "unit_changes": changes}).status_code, 409)
+        self.assertEqual(self.client.post(delete, data=original).status_code, 409)
+        wrong_house = delete.replace("houses/1/", "houses/2/")
+        self.assertEqual(self.client.get(wrong_house).status_code, 404)
+        self.assertEqual(self.client.post(wrong_house, data=self.form_tokens(delete)).status_code, 404)
+        self.assertEqual(self.client.post(delete).status_code, 400)
+        self.assertIn("003", self.client.get(delete).get_data(as_text=True))
+        self.assertEqual(self.client.post(delete, data=self.form_tokens(delete)).status_code, 200)
+        self.assertEqual(self.client.get(delete).status_code, 404)
+        self.assertIsNotNone(db.session.get(BoilerHouse, 1))
+
+    def test_unit_validation_and_permissions(self):
+        self.unit_fixture()
+        save = "/facilities/boiler-houses/1/save"
+        token = self.form_tokens("/facilities/boiler-houses/1/general")
+        data = {"boiler_model_id": "1", "boiler_type_id": "1"}
+        self.assertEqual(self.client.post(save, data={"unit_changes": json.dumps(data)}).status_code, 400)
+        self.assertEqual(self.client.post(save, data=token, environ_overrides={"REMOTE_ADDR": "192.0.2.1"}).status_code, 403)
+        self.assertEqual(self.client.post(save, data={**token, "unit_changes": "invalid"}).status_code, 400)
+        for field, value in (("boiler_model_id", ""), ("boiler_type_id", ""), ("burner_id", "999"),
+                             ("thermal_power_unit_id", "bad"), ("rated_thermal_power", "1.1234"),
+                             ("primary_electrical_efficiency", "12,345"), ("commissioning_year", "год")):
+            response = self.client.post(save, data={
+                **token, "name": "Изменение", "unit_changes": [json.dumps(data), json.dumps({**data, field: value})],
+            })
+            self.assertEqual(response.status_code, 422)
+            self.assertEqual(response.json["field"], field)
+            self.assertEqual(response.json["unit_index"], 1)
+        self.assertEqual(db.session.get(BoilerHouse, 1).name, "Северная")
+        self.assertIsNone(db.session.scalar(sa.select(BoilerUnit)))
+
+    def test_unit_with_linked_fuel_cannot_be_deleted(self):
+        base = self.unit_fixture()
+        db.session.add_all([
+            BoilerUnit(id=1, boiler_house_id=1, boiler_type_id=1, boiler_model_id=1, inventory_number=""),
+            BoilerFuel(id=1, boiler_unit_id=1, fuel_type_id=1, is_primary=True),
+        ])
+        db.session.commit()
+        db.session.execute(sa.text("PRAGMA foreign_keys=ON"))
+        delete = base + "1/delete"
+        result = self.client.post(delete, data=self.form_tokens(delete))
+        self.assertEqual(result.status_code, 409)
+        self.assertIn("связанные записи", result.json["message"])
+        self.assertIsNotNone(db.session.get(BoilerUnit, 1))
+        self.assertIsNotNone(db.session.get(BoilerFuel, 1))
 
     def test_house_changes(self):
         self.enterprise(7, "Завод")

@@ -1,12 +1,53 @@
+{% from "ui.html" import icon %}
 {% macro amount(value) -%}
     {{ (value|string).rstrip('0').rstrip('.')|replace('.', ',') if value is not none else '—' }}
 {%- endmacro %}
+{% macro unit_row(unit) %}
+<tr data-unit="{{ unit.id }}"{% if unit %} data-version="{{ unit_version(unit) }}"{% else %} class="unit-dirty"{% endif %}>
+    {% for c in columns %}
+    {% set value = unit.get(c.name) %}
+    {% set kind = field_type(c) %}
+    <td>
+        {% if c.foreign_keys %}
+        {% set target = (c.foreign_keys|first).column.table.name %}
+        {% set label = unit.get(c.name ~ '_label') or ('№ ' ~ value if value is not none else '—') %}
+        <div class="relation" data-options="{{ url_for('admin.data', name=target, mode='options') }}"
+             data-url="{{ url_for('admin.edit', name=target, related=1) }}" data-title="{{ titles[target] }}">
+            <input type="hidden" name="{{ c.name }}" value="{{ value if value is not none else '' }}">
+            <button type="button" class="choice-trigger" aria-haspopup="dialog" aria-expanded="false"
+                    aria-label="{{ labels[c.name] }}" title="{{ label }}" {% if not c.nullable %}data-required{% endif %}>
+                <span>{{ label }}</span>{{ icon('down', 14) }}
+            </button>
+        </div>
+        {% else %}
+        <input name="{{ c.name }}" aria-label="{{ labels[c.name] }}" placeholder="—" autocomplete="off"
+               value="{{ amount(value) if kind == 'decimal' and value is not none else (value if value is not none else '') }}"
+               {% if kind == 'decimal' %}inputmode="decimal"{% elif kind == 'integer' %}inputmode="numeric"{% else %}maxlength="{{ c.type.length }}"{% endif %}>
+        {% endif %}
+    </td>
+    {% endfor %}
+    <td class="unit-actions">
+        {% if unit %}
+        <button type="button" aria-haspopup="dialog" class="danger" title="Удалить котлоагрегат № {{ unit.id }}"
+                data-delete-unit="{{ url_for('facilities.delete_unit', house_id=house_id, unit_id=unit.id) }}">{{ icon('trash', 17) }}</button>
+        {% else %}
+        <button type="button" class="danger" title="Убрать новую строку" data-delete-unit="">{{ icon('close', 17) }}</button>
+        {% endif %}
+    </td>
+</tr>
+{% endmacro %}
 <table class="boiler-units" aria-label="Котлоагрегаты выбранной котельной">
+    <colgroup>
+        <col class="unit-brand"><col class="unit-type"><col span="3"><col class="unit-burner">
+        {% for i in range(2) %}<col class="power-unit"><col class="power"><col span="2" class="efficiency">{% endfor %}
+        <col class="unit-buttons">
+    </colgroup>
     <thead>
         <tr>
             <th colspan="6" rowspan="2" scope="colgroup">Котлоагрегат</th>
             <th colspan="4" scope="colgroup">Выработка тепловой энергии</th>
             <th colspan="4" scope="colgroup">Выработка электроэнергии</th>
+            <th class="unit-actions" rowspan="3" scope="col" aria-label="Удаление">{{ icon('trash', 16) }}</th>
         </tr>
         <tr>
             <th colspan="2" scope="colgroup">Мощность</th>
@@ -30,26 +71,8 @@
         </tr>
     </thead>
     <tbody>
-        {% for unit in units %}
-        <tr>
-            <td>{{ unit.brand or '—' }}</td>
-            <td>{{ unit.type_name or '—' }}</td>
-            <td>{{ unit.inventory_number or '—' }}</td>
-            <td>{{ unit.registration_number or '—' }}</td>
-            <td>{{ unit.commissioning_year if unit.commissioning_year is not none else '—' }}</td>
-            <td>{{ unit.burner or '—' }}</td>
-            <td>{{ unit.thermal_unit or '—' }}</td>
-            <td>{{ amount(unit.rated_thermal_power) }}</td>
-            <td>{{ amount(unit.primary_thermal_efficiency) }}</td>
-            <td>{{ amount(unit.backup_thermal_efficiency) }}</td>
-            <td>{{ unit.electrical_unit or '—' }}</td>
-            <td>{{ amount(unit.rated_electrical_power) }}</td>
-            <td>{{ amount(unit.primary_electrical_efficiency) }}</td>
-            <td>{{ amount(unit.backup_electrical_efficiency) }}</td>
-        </tr>
-        {% endfor %}
+        {% for unit in units %}{{ unit_row(unit) }}{% endfor %}
     </tbody>
 </table>
-{% if not units %}
+<template id="new-unit-row">{{ unit_row({}) }}</template>
 <p class="empty" role="status">У этой котельной нет котлоагрегатов</p>
-{% endif %}

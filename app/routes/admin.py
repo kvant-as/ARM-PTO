@@ -169,8 +169,8 @@ def search_options(stmt, query, *, by_word=False):
     return stmt.where(*(text.contains(term, autoescape=True) for term in terms))
 
 
-def parse_value(column):
-    raw = request.form.get(column.name, "").strip()
+def parse_value(column, values=None):
+    raw = (request.form if values is None else values).get(column.name, "").strip()
     if not raw:
         if column.nullable:
             return None

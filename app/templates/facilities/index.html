@@ -7,11 +7,11 @@
 {% block content %}
 <div class="bar">
     <h1>Технологические объекты</h1>
-    <div class="house-actions" role="group" aria-label="Действия с котельной">
+    <div class="house-actions" role="group" aria-label="Действия с объектом">
         <button id="add-house" type="button" class="button" hidden>{{ icon('plus', 17) }}Добавить</button>
         <button id="delete-house" type="button" class="button danger" aria-haspopup="dialog" hidden>{{ icon('trash', 17) }}Удалить</button>
         <button id="refresh-house" type="button" class="button" aria-haspopup="dialog">{{ icon('refresh', 17) }}Обновить</button>
-        <button id="save-house" type="button" class="button primary">{{ icon('save', 17) }}Сохранить</button>
+        <button id="save-house" type="button" class="button primary" aria-haspopup="dialog">{{ icon('save', 17) }}Сохранить</button>
     </div>
 </div>
 <div class="facilities">
@@ -75,11 +75,22 @@
                 </div>
                 <div id="general-info"></div>
                 {% elif key == 'units' %}
-                <div id="units-status" class="empty" role="status" hidden>
-                    Не удалось загрузить котлоагрегаты
-                    <button class="button" type="button">Повторить</button>
+                <div id="units-top">
+                    <div id="units-status" class="empty" role="status" hidden>
+                        Не удалось загрузить котлоагрегаты
+                        <button class="button" type="button">Повторить</button>
+                    </div>
+                    <div id="units-info"></div>
+                    <div class="units-toolbar">
+                        <span id="units-hint" role="status"></span>
+                        <button id="add-unit" type="button" class="button" disabled>{{ icon('plus', 17) }}Добавить котлоагрегат</button>
+                    </div>
                 </div>
-                <div id="units-info"></div>
+                <div id="units-divider" role="separator" aria-orientation="horizontal" tabindex="0"
+                     aria-controls="units-top" aria-label="Высота таблицы котлоагрегатов"
+                     title="Перетащите для изменения высоты. Двойной щелчок вернёт исходную высоту."
+                     aria-valuemin="0" aria-valuemax="100" aria-valuenow="60"></div>
+                <div id="units-bottom"></div>
                 {% else %}
                 <p class="empty">{{ icon('document', 28) }}Данные раздела пока недоступны</p>
                 {% endif %}
@@ -89,6 +100,7 @@
     </section>
 </div>
 {% for action, symbol, heading, warning, label in [
+    ('save', 'save', 'Сохранить изменения?', 'Проверьте значения перед сохранением.', 'Сохранить'),
     ('delete', 'trash', 'Удалить котельную?', 'Это действие нельзя отменить.', 'Удалить'),
     ('refresh', 'refresh', 'Обновить данные?', 'Несохранённые изменения будут потеряны.', 'Обновить'),
     ('discard', 'edit', 'Сбросить изменения?', 'Правки в карточке котельной не сохранятся.', 'Сбросить'),
@@ -110,6 +122,13 @@
             <div><dt>Код</dt><dd id="{{ action }}-code"></dd></div>
             <div><dt>Предприятие</dt><dd id="{{ action }}-enterprise"></dd></div>
         </dl>
+        {% if action == 'save' %}
+        <div id="save-preview" tabindex="0">
+            <table aria-label="Изменения перед сохранением" data-labels='{{ house_fields|tojson }}'>
+                <thead><tr><th scope="col">Поле</th><th scope="col">Было</th><th scope="col">Станет</th></tr></thead>
+            </table>
+        </div>
+        {% endif %}
         <div class="dialog-actions">
             <button type="submit" class="button cancel" autofocus>{{ 'Остаться' if action == 'leave' else 'Отмена' }}</button>
             <button type="button" class="button {{ 'remove' if action == 'delete' else 'primary' }}">{{ icon(symbol, 17) }}{{ label }}</button>
@@ -119,5 +138,9 @@
 {% endfor %}
 {% endblock %}
 {% block scripts %}
+{% include 'admin/choices.html' %}
+<script src="{{ url_for('static', filename='js/choices.js') }}"></script>
+<script src="{{ url_for('static', filename='js/related.js') }}"></script>
 <script src="{{ url_for('static', filename='js/facilities.js') }}"></script>
+<script src="{{ url_for('static', filename='js/facility-units.js') }}"></script>
 {% endblock %}
