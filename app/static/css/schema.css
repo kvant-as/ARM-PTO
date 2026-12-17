@@ -24,7 +24,7 @@
     box-shadow: var(--lift), 0 12px 32px #0e234d30;
 }
 .picker-list {
-    max-height: min(40dvh, 360px);
+    max-height: min(40dvh / var(--ui-scale), 360px);
     overflow-y: auto;
     overscroll-behavior: contain;
     margin-top: 6px;

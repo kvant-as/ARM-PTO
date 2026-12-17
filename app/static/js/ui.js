@@ -42,6 +42,8 @@ if (openedTable) {
     preferences.save("pto.recent", JSON.stringify([openedTable, ...recent].slice(0, 10)));
 }
 
+// DOM rectangles and pointer coordinates are in viewport pixels, unlike CSS positions.
+const uiScale = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
 const pointerEffects = matchMedia("(hover: hover) and (prefers-reduced-motion: no-preference)");
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -75,7 +77,7 @@ function installNavigationGlass(group) {
             const next = lens.getBoundingClientRect();
             const dx = previous.left - next.left + (previous.width - next.width) / 2;
             movement = lens.animate([
-                {transform: `translateX(${dx}px) scaleX(${previous.width / width})`},
+                {transform: `translateX(${dx / uiScale}px) scaleX(${previous.width / next.width})`},
                 {transform: "translateX(0) scaleX(1)"}
             ], {duration: 390, easing: "cubic-bezier(.22, .88, .3, 1.12)"});
         }
@@ -111,8 +113,8 @@ document.addEventListener("pointermove", event => {
         for (const surface of [target, indicator]) {
             if (!surface) continue;
             const rect = surface.getBoundingClientRect();
-            surface.style.setProperty("--x", event.clientX - rect.left + "px");
-            surface.style.setProperty("--y", event.clientY - rect.top + "px");
+            surface.style.setProperty("--x", (event.clientX - rect.left) / uiScale + "px");
+            surface.style.setProperty("--y", (event.clientY - rect.top) / uiScale + "px");
         }
     });
 });

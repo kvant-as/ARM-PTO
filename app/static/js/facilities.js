@@ -162,7 +162,7 @@ tree.onclick = event => {
             isEnterprise && !enterprise.querySelector("[data-house]"));
     }
     highlightObject(button);
-    if (matchMedia("(max-width: 760px)").matches && (!isEnterprise || selectedWithoutHouses)) {
+    if (document.body.clientWidth <= 760 && (!isEnterprise || selectedWithoutHouses)) {
         house.scrollIntoView({block: "nearest"});
     }
 };

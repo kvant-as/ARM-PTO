@@ -46,11 +46,13 @@ document.addEventListener("submit", event => {
 }, true);
 
 function positionChoices(panel, button) {
-    const rect = button.getBoundingClientRect();
+    const bounds = button.getBoundingClientRect();
+    const rect = new DOMRect(bounds.x / uiScale, bounds.y / uiScale,
+        bounds.width / uiScale, bounds.height / uiScale);
     const viewport = window.visualViewport;
-    const top = (viewport?.offsetTop || 0) + 8;
-    const bottom = top + (viewport?.height || innerHeight) - 16;
-    const right = document.documentElement.clientWidth - 8;
+    const top = (viewport?.offsetTop || 0) / uiScale + 8;
+    const bottom = top + (viewport?.height || innerHeight) / uiScale - 16;
+    const right = document.documentElement.clientWidth / uiScale - 8;
     const width = Math.min(Math.max(rect.width, 320), right - 8);
     const above = rect.top - top - 6;
     const below = bottom - rect.bottom - 6;
