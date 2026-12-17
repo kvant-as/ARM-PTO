@@ -22,6 +22,65 @@ const preferences = {
     }
 };
 
+function makeSkeleton(layout) {
+    const block = document.createElement("div");
+    block.className = "skeleton skeleton-" + layout;
+    block.setAttribute("aria-hidden", "true");
+    const line = "<i></i>";
+    const row = cells => "<div>" + line.repeat(cells) + "</div>";
+    const fields = '<div class="skeleton-fields">' + row(2).repeat(6) + "</div>";
+    const heading = '<div class="skeleton-heading">' + line.repeat(2) + "</div>";
+    switch (layout) {
+        case "table":
+            block.innerHTML = row(5).repeat(18);
+            break;
+        case "tree":
+        case "more":
+            block.innerHTML = row(3).repeat(layout === "more" ? 3 : 16);
+            break;
+        case "choices":
+            block.innerHTML = line.repeat(6);
+            break;
+        case "enterprise":
+        case "house":
+            block.innerHTML = '<div class="info-block">' + heading +
+                '<div class="skeleton-values">' + row(2).repeat(5) + "</div></div>";
+            if (layout === "house") {
+                block.insertAdjacentHTML("beforeend", '<div class="info-block">' + heading + fields + "</div>");
+            }
+            break;
+        case "editor":
+            block.innerHTML = heading + fields + '<div class="skeleton-actions">' + line.repeat(2) + "</div>";
+            break;
+    }
+    return block;
+}
+
+// Keep fast responses flicker-free. An abort must clean up before the next request starts.
+async function fetchWithSkeleton(url, {target, layout, signal, format = "text"}) {
+    signal?.throwIfAborted();
+    target.setAttribute("aria-busy", "true");
+    let skeleton;
+    const timer = setTimeout(() => {
+        skeleton = makeSkeleton(layout);
+        target.append(skeleton);
+    }, 120);
+    function finish() {
+        clearTimeout(timer);
+        skeleton?.remove();
+        target.removeAttribute("aria-busy");
+        signal?.removeEventListener("abort", finish);
+    }
+    signal?.addEventListener("abort", finish);
+    try {
+        const response = await fetch(url, {signal});
+        if (!response.ok) throw new Error();
+        return format === "json" ? await response.json() : await response.text();
+    } finally {
+        if (!signal?.aborted) finish();
+    }
+}
+
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 const modes = document.querySelectorAll("[data-mode]");
 function reflectTheme() {

@@ -97,12 +97,10 @@ async function openEditor(url, trigger, saved) {
         dialog.remove();
         trigger.focus({preventScroll: true});
     });
+    dialog.setAttribute("aria-label", "Загрузка формы");
     dialog.showModal();
-    const loading = setTimeout(() => { dialog.textContent = "Загрузка…"; }, 150);
     try {
-        const response = await fetch(url, {signal: controller.signal});
-        if (!response.ok) throw new Error();
-        const html = await response.text();
+        const html = await fetchWithSkeleton(url, {target: dialog, layout: "editor", signal: controller.signal});
         if (!dialog.open) return;
         dialog.innerHTML = html;
         setupEditor(dialog, url, () => dialog.close(), data => {
@@ -113,8 +111,6 @@ async function openEditor(url, trigger, saved) {
         if (!dialog.open) return;
         dialog.close();
         alert("Не удалось загрузить форму. Повторите попытку.");
-    } finally {
-        clearTimeout(loading);
     }
 }
 
@@ -122,9 +118,7 @@ async function loadDetail(detail, showList) {
     const url = fragmentUrl(location.href);
     try {
         if (!detail.querySelector("form")) {
-            const response = await fetch(url);
-            if (!response.ok) throw new Error();
-            detail.innerHTML = await response.text();
+            detail.innerHTML = await fetchWithSkeleton(url, {target: detail, layout: "editor"});
         }
         setupEditor(detail, url, () => showList(), showList);
     } catch {

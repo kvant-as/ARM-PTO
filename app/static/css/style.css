@@ -367,12 +367,12 @@ input::file-selector-button { background: var(--control); color: inherit; border
 .prev .icon { transform: rotate(180deg) }
 .position { white-space: nowrap; font-variant-numeric: tabular-nums }
 @container page (min-width: 1280px) {
-    main:has(#records th:nth-child(8)) { width: min(94%, 1680px) }
+    main:has(#records[data-wide]) { width: min(94%, 1680px) }
 }
+.scroll, .skeleton-table { max-height: max(45vh / var(--ui-scale), 100dvh / var(--ui-scale) - 400px) }
 .scroll {
     --thumb: color-mix(in srgb, var(--accent) 48%, var(--control));
     overflow: auto;
-    max-height: max(45vh / var(--ui-scale), 100dvh / var(--ui-scale) - 400px);
     border-radius: inherit;
     scroll-padding-inline: 90px 230px;
     scrollbar-width: thin;
@@ -428,7 +428,7 @@ input::file-selector-button { background: var(--control); color: inherit; border
     .actions a { width: 32px; justify-content: center }
     .actions a + a { margin-left: 4px }
 }
-.results[inert] { opacity: .7 }
+.results { position: relative }
 
 /* Editors and nested dialogs */
 main:has(.editor, :where(#detail)) { max-width: 1080px }
@@ -638,13 +638,81 @@ p.error { background: light-dark(#ffebee, #491d32) }
     .actions a:hover { text-decoration: underline }
 }
 button:not(:disabled):active, .button:active, nav a:active { transform: scale(.965) }
+
+/* Data placeholders */
+.skeleton {
+    --bone: color-mix(in srgb, var(--subtle) 20%, var(--panel));
+    position: relative;
+    overflow: hidden;
+    pointer-events: none;
+}
+.skeleton i {
+    display: block;
+    height: 12px;
+    background: var(--bone);
+    border-radius: var(--pill);
+}
+@keyframes shimmer {
+    from { transform: translateX(-100%) }
+    to { transform: translateX(100%) }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .skeleton::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(105deg, transparent 30%, light-dark(#ffffff85, #c0dcff12) 50%, transparent 70%);
+        animation: shimmer 1.65s ease-in-out infinite;
+    }
+}
+.skeleton-table { border-radius: inherit; background: var(--panel) }
+.results:has(.skeleton-table) > :not(.skeleton) { visibility: hidden }
+.results > .skeleton-table:not(:only-child) { position: absolute; inset: 0; max-height: none }
+.skeleton-table > div, .skeleton-tree > div, .skeleton-more > div {
+    display: grid;
+    grid-template-columns: 7% 2fr 1.3fr 1fr 14%;
+    align-items: center;
+    gap: 5%;
+    padding: 0 18px;
+    height: 53px;
+    border-bottom: 1px solid var(--line);
+}
+.skeleton-table > div:first-child { background: var(--control); --bone: color-mix(in srgb, var(--subtle) 35%, var(--panel)) }
+.skeleton-table > div:nth-child(even) i:nth-child(2),
+.skeleton-table > div:nth-child(odd) i:nth-child(3),
+.skeleton-choices i:nth-child(even) { width: 68% }
+.skeleton-choices { padding: 0 10px }
+.skeleton-choices i { margin-block: 15px 28px; width: 88% }
+.skeleton-choices i:nth-child(3n) { width: 48% }
+.choice-popup:has(.skeleton-choices) .choice-status { padding: 0; position: absolute; clip-path: inset(50%) }
+.skeleton-editor { padding: var(--pad); border-radius: var(--round); background: var(--panel) }
+dialog:has(.skeleton-editor) { padding: var(--gap) }
+.skeleton-heading, .skeleton-actions { display: flex; align-items: center; gap: 12px }
+.skeleton-heading { margin-bottom: 24px }
+.skeleton-heading i:first-child { width: 38px; height: 38px; border-radius: var(--small) }
+.skeleton-heading i:last-child { width: min(60%, 215px); height: 19px }
+.skeleton-actions { justify-content: end; margin-top: 24px }
+.skeleton-actions i { width: 106px; height: 42px }
+.skeleton-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    gap: var(--gap);
+}
+.skeleton-fields i:first-child, .skeleton-values i:first-child {
+    width: 42%;
+    height: 10px;
+    margin-bottom: 9px;
+}
+.skeleton-fields i + i { height: 40px; border-radius: var(--small) }
+.skeleton-fields > div:nth-child(3n) i:first-child { width: 65% }
+
 @keyframes enter {
     from { opacity: .35; transform: translateY(6px) }
 }
 @media (prefers-reduced-motion: no-preference) {
     html { scroll-behavior: smooth }
     main { animation: enter .25s ease-out }
-    #detail .editor, .results > * { animation: enter .18s ease-out }
+    #detail .editor, .results > :not(.skeleton) { animation: enter .18s ease-out }
 }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; transform: none !important }
@@ -714,10 +782,12 @@ button:not(:disabled):active, .button:active, nav a:active { transform: scale(.9
     .badge .icon { width: 27px }
     .pager .status { order: 0 }
     .steps { margin-left: 0 }
-    .scroll { max-height: calc(60dvh / var(--ui-scale)) }
+    .scroll, .skeleton-table { max-height: calc(60dvh / var(--ui-scale)) }
 }
 @container page (max-width: 600px) {
     body { --gap: 12px }
+    .skeleton-table > div { grid-template-columns: 12% 1fr 22% }
+    .skeleton-table i:nth-child(n+4) { display: none }
     body::before { background-position: 64% top; background-size: auto, auto, 970px 100% }
     nav { gap: 0; justify-content: space-between }
     nav a { flex-direction: column; font-size: 12px; gap: 3px; padding: 6px 4px; border-radius: 17px; flex: 1 0 auto }

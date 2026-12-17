@@ -230,7 +230,8 @@ def display(value):
 
 @admin_bp.context_processor
 def context():
-    return dict(titles=TITLES, labels=LABELS, field_type=field_type, display=display)
+    return dict(titles=TITLES, labels=LABELS, field_type=field_type, display=display,
+                column_count=lambda name: len(table_for(name).c))
 
 
 @admin_bp.get("/")

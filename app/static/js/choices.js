@@ -121,9 +121,7 @@ function openChoices(field) {
         if (query) url.searchParams.set("q", query);
         const {signal} = request;
         try {
-            const response = await fetch(url, {signal});
-            if (!response.ok) throw new Error();
-            const data = await response.json();
+            const data = await fetchWithSkeleton(url, {target: list, layout: "choices", signal, format: "json"});
             if (signal.aborted) return;
             page = data.page;
             const options = data.options.map(([code, label], index) => {
@@ -196,6 +194,7 @@ function openChoices(field) {
         if (event.isComposing) return;
         if (!["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
         event.preventDefault();
+        if (list.hasAttribute("aria-busy")) return;
         if (event.key === "Enter") {
             if (active) choose(active);
         } else if (event.key === "ArrowDown") {

@@ -32,9 +32,7 @@ function setupPager(root, operation) {
         prev.disabled = next.disabled = true;
         results.inert = true;
         try {
-            const response = await fetch(url, {signal});
-            if (!response.ok) throw new Error();
-            const data = await response.json();
+            const data = await fetchWithSkeleton(url, {target: results, layout: "table", signal, format: "json"});
             if (signal.aborted) return;
             page = data.page;
             query = text;

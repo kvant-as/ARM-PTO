@@ -22,6 +22,7 @@ const actionStatus = document.querySelector("#action-status");
 
 let generalRequest;
 let selectedUrl;
+let selectedKind;
 let selectedWithoutHouses = false;
 let dirty = false;
 let writing = false;
@@ -56,12 +57,12 @@ async function loadGeneral(url) {
     generalInfo.replaceChildren();
     generalPanel.scrollTop = 0;
     generalStatus.hidden = false;
+    generalStatus.classList.add("sr-only");
     generalStatus.querySelector("p").textContent = "Загрузка сведений…";
     retry.hidden = true;
     try {
-        const response = await fetch(url, {signal});
-        if (!response.ok) throw new Error();
-        const html = await response.text();
+        const layout = selectedKind === "enterprise" ? "enterprise" : "house";
+        const html = await fetchWithSkeleton(url, {target: generalInfo, layout, signal});
         if (signal.aborted) return;
         generalInfo.innerHTML = html;
         addHouse.disabled = false;
@@ -86,6 +87,7 @@ async function loadGeneral(url) {
         generalStatus.hidden = true;
     } catch (error) {
         if (signal.aborted) return;
+        generalStatus.classList.remove("sr-only");
         generalStatus.querySelector("p").textContent = "Не удалось загрузить сведения об объекте";
         retry.hidden = false;
         retry.onclick = () => loadGeneral(url);
@@ -124,6 +126,7 @@ function highlightObject(button) {
 
 function showObject(url, kind, withoutHouses = false) {
     selectedUrl = url;
+    selectedKind = kind;
     selectedWithoutHouses = withoutHouses;
     dirty = false;
     notifyAction();
@@ -180,12 +183,12 @@ async function loadTree(append = false, restore = false) {
     more.disabled = true;
     message.hidden = true;
     tree.inert = !append;
+    const scroll = restore ? tree.parentElement.scrollTop : 0;
     try {
-        const response = await fetch(tree.dataset.url + "?" + params, {signal});
-        if (!response.ok) throw new Error();
-        const {html, total} = await response.json();
+        const {html, total} = await fetchWithSkeleton(tree.dataset.url + "?" + params, {
+            target: tree, layout: append ? "more" : "tree", signal, format: "json"
+        });
         if (signal.aborted) return;
-        const scroll = restore ? tree.parentElement.scrollTop : 0;
         if (!append) {
             const expanded = restore ? [...tree.querySelectorAll("details[open]")].map(el => el.dataset.enterprise) : [];
             tree.innerHTML = html;

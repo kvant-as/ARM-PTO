@@ -3,7 +3,7 @@
     <h1>{{ titles[name] }}</h1>
     <a data-new class="button primary glass" href="{{ url_for('admin.edit', name=name) }}">{{ icon('plus') }}Добавить запись</a>
 </div>
-<div id="records" data-table="{{ name }}" data-url="{{ url_for('admin.data', name=name) }}">
+<div id="records" data-table="{{ name }}" data-url="{{ url_for('admin.data', name=name) }}"{% if column_count(name) >= 7 %} data-wide{% endif %}>
     {% include 'admin/pager.html' %}
     <div class="results surface"></div>
 </div>

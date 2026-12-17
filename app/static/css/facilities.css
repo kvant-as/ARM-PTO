@@ -107,6 +107,17 @@
 .enterprise-list summary:hover, .boiler-houses button:hover, .house-tabs button:hover { background: var(--control) }
 .enterprise-list [aria-current] { background: var(--hover); color: var(--accent); font-weight: 600 }
 .enterprise-list p { color: var(--muted); padding: 10px }
+#enterprise-tree:has(.skeleton-tree) > details { display: none }
+.skeleton-tree > div, .skeleton-more > div {
+    grid-template-columns: 16px 1fr 26px;
+    height: 41px;
+    padding: 0 10px;
+    gap: 10px;
+    border: 0;
+}
+.skeleton-tree i:last-child, .skeleton-more i:last-child { height: 20px }
+.skeleton-tree > div:nth-child(3n+1) i:nth-child(2), .skeleton-more > div:first-child i:nth-child(2) { width: 65% }
+.skeleton-tree > div:nth-child(3n+2) i:nth-child(2), .skeleton-more > div:nth-child(2) i:nth-child(2) { width: 82% }
 #load-more { margin: 10px auto 0 }
 .facility-placeholder {
     margin: auto;
@@ -141,6 +152,9 @@
 #panel-general { container-type: inline-size }
 #panel-general[role=region] { margin-top: 8px }
 #general-info > :only-child { grid-column: 1 / -1 }
+.skeleton-house { display: grid; grid-template-columns: subgrid; align-items: start; row-gap: var(--gap) }
+.skeleton-values > div { margin-top: 24px; width: 80% }
+.skeleton-values > div:nth-child(even) { width: 56% }
 #general-status button { margin: 12px auto 0 }
 #general-info {
     display: grid;
