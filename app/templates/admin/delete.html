@@ -20,7 +20,7 @@
     {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
     <p class="editor-note">Отменить удаление будет невозможно.</p>
     <form method="post" class="bar">
-        <input type="hidden" name="_token" value="{{ session.admin_token }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <a class="button cancel" href="{{ url_for('admin.records', name=name) }}">Отмена</a>
         <button class="button remove glass">{{ icon('trash', 17) }}Удалить</button>
     </form>

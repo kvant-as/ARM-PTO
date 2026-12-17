@@ -84,7 +84,9 @@
 </div>
 {% for action, symbol, heading, warning, label in [
     ('delete', 'trash', 'Удалить котельную?', 'Это действие нельзя отменить.', 'Удалить'),
-    ('refresh', 'refresh', 'Обновить данные?', 'Несохранённые изменения будут потеряны.', 'Обновить')
+    ('refresh', 'refresh', 'Обновить данные?', 'Несохранённые изменения будут потеряны.', 'Обновить'),
+    ('discard', 'edit', 'Сбросить изменения?', 'Правки в карточке котельной не сохранятся.', 'Сбросить'),
+    ('leave', 'arrow', 'Покинуть страницу?', 'Несохранённые изменения будут потеряны.', 'Уйти')
 ] %}
 <dialog id="{{ action }}-house-dialog" class="house-dialog" closedby="any"
         aria-labelledby="{{ action }}-title" aria-describedby="{{ action }}-warning {{ action }}-details">
@@ -103,7 +105,7 @@
             <div><dt>Предприятие</dt><dd id="{{ action }}-enterprise"></dd></div>
         </dl>
         <div class="dialog-actions">
-            <button type="submit" class="button cancel" autofocus>Отмена</button>
+            <button type="submit" class="button cancel" autofocus>{{ 'Остаться' if action == 'leave' else 'Отмена' }}</button>
             <button type="button" class="button {{ 'remove' if action == 'delete' else 'primary' }}">{{ icon(symbol, 17) }}{{ label }}</button>
         </div>
     </form>

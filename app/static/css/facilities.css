@@ -251,6 +251,12 @@ dialog.house-dialog {
     font-variant-numeric: tabular-nums;
 }
 .house-fields input[readonly] { background: var(--control); color: var(--muted) }
+.house-fields :is(input, textarea)::placeholder { color: var(--muted); font-size: 14px }
+.house-fields input[readonly]::placeholder { opacity: 0 }
+.house-hint { color: var(--muted); font-size: 13px; line-height: 1.4 }
+#amount-hint { margin-bottom: 10px }
+#electricity-hint { display: block; margin-top: 5px }
+.house-fields input:not([readonly]) + #electricity-hint { display: none }
 .house-fields .mini-chp { align-self: end; min-height: 38px; color: var(--ink); font-size: 15px; cursor: pointer }
 .mini-chp input {
     appearance: none;

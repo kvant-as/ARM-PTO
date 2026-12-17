@@ -22,7 +22,7 @@ function setChoice(field, code, label) {
     const input = field.querySelector("input[type=hidden]");
     const button = field.querySelector(".choice-trigger");
     input.value = code;
-    button.querySelector("span").textContent = label || "Не выбрано";
+    button.querySelector("span").textContent = label || "Выберите из списка";
     button.removeAttribute("aria-invalid");
     button.removeAttribute("aria-describedby");
     field.parentElement.querySelector("small.error")?.remove();
@@ -38,7 +38,7 @@ document.addEventListener("submit", event => {
     const error = control.querySelector("small.error") || document.createElement("small");
     error.className = "error";
     error.id = "error-" + missing.id;
-    error.textContent = "Выберите запись из списка.";
+    error.textContent = "Выберите запись из списка или добавьте новую.";
     control.append(error);
     missing.setAttribute("aria-invalid", "true");
     missing.setAttribute("aria-describedby", error.id);

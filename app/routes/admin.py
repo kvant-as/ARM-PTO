@@ -1,5 +1,4 @@
 import re
-import secrets
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
@@ -8,12 +7,12 @@ from urllib.parse import urlsplit
 import sqlalchemy as sa
 from flask import (
     Blueprint, abort, flash, redirect, render_template, request, send_file,
-    session, url_for,
+    url_for,
 )
 from sqlalchemy.exc import DataError, IntegrityError
 
 from app.extensions import db
-from app.routes.admin_labels import LABELS, TABLES, TITLES, form_sections
+from app.routes.admin_labels import LABELS, TABLES, TITLES, field_placeholder, form_sections
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 LOCAL = {"127.0.0.1", "::1"}
@@ -27,16 +26,6 @@ def is_local_request():
 def protect_admin():
     if not is_local_request():
         abort(403, "Администрирование доступно только на локальном компьютере.")
-    protect_forms()
-
-
-def protect_forms():
-    if request.method == "POST":
-        token = session.get("admin_token")
-        if not token or not secrets.compare_digest(token.encode(), request.form.get("_token", "").encode()):
-            abort(400, "Обновите страницу и повторите действие.")
-    elif "admin_token" not in session:
-        session["admin_token"] = secrets.token_urlsafe()
 
 
 @admin_bp.after_request
@@ -185,7 +174,11 @@ def parse_value(column):
     if not raw:
         if column.nullable:
             return None
-        raise ValueError("обязательное поле")
+        if column.foreign_keys:
+            raise ValueError("выберите запись из списка или добавьте новую")
+        if isinstance(column.type, sa.Boolean):
+            raise ValueError("выберите «Да» или «Нет»")
+        raise ValueError("заполните это поле")
     kind = column.type
     if isinstance(kind, sa.Boolean):
         if raw not in ("0", "1"):
@@ -194,7 +187,7 @@ def parse_value(column):
     if isinstance(kind, sa.Integer):
         limit = 2**63 if isinstance(kind, sa.BigInteger) else 2**31
         if not re.fullmatch(r"-?[0-9]{1,19}", raw):
-            raise ValueError("введите целое число")
+            raise ValueError("введите целое число без пробелов и запятых")
         if not -limit <= int(raw) < limit:
             raise ValueError("число вне допустимого диапазона")
         return int(raw)
@@ -202,10 +195,10 @@ def parse_value(column):
         try:
             number = Decimal(raw.replace(",", "."))
         except InvalidOperation:
-            raise ValueError("введите число") from None
+            raise ValueError("введите число, например 12,5") from None
         if (not number.is_finite() or number.adjusted() >= kind.precision - kind.scale
                 or number.as_tuple().exponent < -kind.scale):
-            raise ValueError(f"допустимо до {kind.precision - kind.scale} цифр до запятой и {kind.scale} после")
+            raise ValueError(f"максимум цифр до запятой — {kind.precision - kind.scale}, после — {kind.scale}")
         return number
     if isinstance(kind, sa.DateTime):
         try:
@@ -235,7 +228,7 @@ def display(value):
 @admin_bp.context_processor
 def context():
     return dict(titles=TITLES, labels=LABELS, field_type=field_type, display=display,
-                column_count=lambda name: len(table_for(name).c))
+                field_placeholder=field_placeholder, column_count=lambda name: len(table_for(name).c))
 
 
 @admin_bp.get("/")
@@ -350,7 +343,7 @@ def edit(name, key=None):
             value = values.get(c.name) if request.method == "POST" else row.get(c.name)
             choices[c.name] = selected_option(target, value) if value is not None else []
     return render_template("admin/edit.html", name=name, columns=columns, row=row, related=related,
-                           sections=form_sections(name, columns),
+                           sections=form_sections(name, columns), has_relations=any(c.foreign_keys for c in columns),
                            fragment=fragment, choices=choices, errors=errors), 422 if errors else 200
 
 

@@ -34,8 +34,9 @@ function notifyAction(text = "", error = false) {
     actionStatus.hidden = !text;
 }
 
-function canDiscard() {
-    return !dirty || confirm("Отменить несохранённые изменения котельной?");
+function confirmDiscard(proceed) {
+    if (!dirty) return proceed();
+    confirmHouseAction("discard", generalInfo.querySelector("form"), proceed);
 }
 
 generalInfo.addEventListener("input", event => {
@@ -48,6 +49,19 @@ window.addEventListener("beforeunload", event => {
         event.preventDefault();
         event.returnValue = true;
     }
+});
+
+document.querySelector(".shell").addEventListener("click", event => {
+    if (!dirty || writing || event.defaultPrevented || event.button !== 0 ||
+        event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest("a[href]");
+    if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+    event.preventDefault();
+    confirmHouseAction("leave", generalInfo.querySelector("form"), () => {
+        // The user already confirmed this navigation. Avoid a second browser prompt.
+        dirty = false;
+        window.location.assign(link.href);
+    });
 });
 
 async function loadGeneral(url) {
@@ -151,13 +165,25 @@ function showObject(url, kind, withoutHouses = false) {
 tree.onclick = event => {
     const button = event.target.closest("[data-general]");
     if (!button) return;
+    if (dirty && selectedUrl !== button.dataset.general) {
+        event.preventDefault();
+        confirmDiscard(() => {
+            if (!button.isConnected) return;
+            if (button.matches("summary")) {
+                const details = button.closest("details");
+                details.open = !details.open;
+            }
+            selectTreeObject(button);
+        });
+        return;
+    }
+    selectTreeObject(button);
+};
+
+function selectTreeObject(button) {
     const enterprise = button.closest("details");
     const isEnterprise = button.matches("summary");
     if (selectedUrl !== button.dataset.general) {
-        if (!canDiscard()) {
-            event.preventDefault();
-            return;
-        }
         if (!isEnterprise) {
             title.querySelector("p").textContent = enterprise.querySelector("summary span").textContent;
             title.querySelector("h2").textContent = button.querySelector("span").textContent;
@@ -169,7 +195,7 @@ tree.onclick = event => {
     if (document.body.clientWidth <= 760 && (!isEnterprise || selectedWithoutHouses)) {
         house.scrollIntoView({block: "nearest"});
     }
-};
+}
 
 let pending;
 let debounce;
@@ -251,11 +277,13 @@ sortButton.onclick = () => {
 };
 showAll.onchange = () => {
     if (!showAll.checked && selectedWithoutHouses) {
-        if (!canDiscard()) {
-            showAll.checked = true;
-            return;
-        }
-        showObject(null);
+        showAll.checked = true;
+        confirmDiscard(() => {
+            showAll.checked = false;
+            showObject(null);
+            loadTree();
+        });
+        return;
     }
     loadTree();
 };
@@ -268,10 +296,12 @@ search.oninput = () => {
 
 addHouse.onclick = () => {
     const url = generalInfo.querySelector("[data-new-house]")?.dataset.newHouse;
-    if (!url || !canDiscard()) return;
-    const parent = tree.querySelector(`summary[data-general="${CSS.escape(url.split("?")[0])}"]`);
-    highlightObject(parent);
-    showObject(url, "new", selectedWithoutHouses);
+    if (!url) return;
+    confirmDiscard(() => {
+        const parent = tree.querySelector(`summary[data-general="${CSS.escape(url.split("?")[0])}"]`);
+        highlightObject(parent);
+        showObject(url, "new", selectedWithoutHouses);
+    });
 };
 
 function confirmHouseAction(action, form, onConfirm) {

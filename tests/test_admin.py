@@ -1,5 +1,7 @@
+import re
 import unittest
 from io import BytesIO
+from unittest.mock import patch
 
 import sqlalchemy as sa
 
@@ -23,11 +25,46 @@ class AdminTest(unittest.TestCase):
         db.create_all()
         self.client = app.test_client()
         self.assertEqual(self.client.get("/admin/").status_code, 200)
-        with self.client.session_transaction() as session:
-            self.token = session["admin_token"]
+        form = self.client.get("/admin/meter_types/new").get_data(as_text=True)
+        self.token = re.search(r'name="csrf_token" value="([^"]+)"', form)[1]
 
     def post(self, url, **fields):
-        return self.client.post(url, data={"_token": self.token, **fields})
+        return self.client.post(url, data={"csrf_token": self.token, **fields})
+
+    def test_csrf_rejects_invalid_expired_and_other_session_tokens(self):
+        path = "/admin/meter_types/new"
+        data = {"name": "Проверка", "csrf_token": self.token}
+        app = self.client.application
+        other = app.test_client()
+        with app.app_context():
+            other.get(path)
+        response = other.post(path, data=data)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Действие не выполнено", response.get_data(as_text=True))
+        with patch.dict(app.config, WTF_CSRF_TIME_LIMIT=-1):
+            expired = self.client.post(path + "?fragment=1", data=data)
+        self.assertEqual(expired.status_code, 400)
+        self.assertIn("обновите страницу", expired.json["message"])
+        invalid = self.client.post(path + "?related=1", data={**data, "csrf_token": "invalid"})
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(self.client.get("/admin/meter_types/data").json["total"], 0)
+        self.assertEqual(self.client.post(path, data=data).status_code, 302)
+        for action in ("edit", "delete"):
+            url = f"/admin/meter_types/1/{action}?fragment=1"
+            self.assertEqual(self.client.post(url, data={"name": "Другое"}).status_code, 400)
+            self.assertIn(b'name="csrf_token"', self.client.get(url).data)
+        self.assertIn("Проверка", self.client.get("/admin/meter_types/data").json["html"])
+
+    def test_field_hints(self):
+        page = self.client.get("/admin/boiler_models/new").get_data(as_text=True)
+        self.assertIn('aria-describedby="hint-power"', page)
+        self.assertIn('id="hint-power"', page)
+        self.assertIn("До 3 знаков после запятой", page)
+        self.assertIn("Например, 12,75", page)
+        invalid = self.post("/admin/boiler_models/new?fragment=1", brand="Модель", power="1,2345")
+        self.assertIn(b'aria-describedby="error-power"', invalid.data)
+        self.assertIn(b'id="error-power"', invalid.data)
+        self.assertIn("искать по названию или коду", self.client.get("/admin/meters/new").get_data(as_text=True))
 
     def test_workspace_catalog(self):
         page = self.client.get("/").get_data(as_text=True)

@@ -42,6 +42,47 @@ TABLES = {
 
 TITLES = {key: title for group in TABLES.values() for key, title in group.items()}
 
+PLACEHOLDERS = {
+    "id": "Уникальный числовой код",
+    "name": "Введите название",
+    "short_name": "Сокращённое название",
+    "brand": "Марка с заводской таблички",
+    "registration_number": "Например, А-012",
+    "inventory_number": "Например, ИНВ-045",
+    "commissioning_year": "Например, 2020",
+    "postal_code": "Например, 210000",
+    "locality": "Например, Витебск",
+    "address": "Улица, дом, корпус",
+    "contact_person": "Фамилия, имя, отчество",
+    "phone_numbers": "Номер с кодом города или оператора",
+    "bank_details": "Название банка и номер счёта",
+    "unit": "Например, м³",
+    "standard_unit": "Например, тыс. м³",
+    "notes": "Дополнительные сведения",
+}
+
+NAME_EXAMPLES = {
+    "enterprises": "Городские тепловые сети",
+    "boiler_houses": "Котельная № 3",
+    "territories": "Витебский район",
+    "energy_resource_types": "Природный газ",
+    "meter_types": "Счётчик тепла",
+    "boiler_types": "Водогрейный котёл",
+    "pump_types": "Сетевой насос",
+}
+
+
+def field_placeholder(column, kind):
+    if column.name == "name" and column.table.name in NAME_EXAMPLES:
+        return "Например, " + NAME_EXAMPLES[column.table.name]
+    if kind == "decimal":
+        return "Например, 12,5" if column.type.scale == 1 else "Например, 12,75"
+    if column.name in PLACEHOLDERS:
+        return PLACEHOLDERS[column.name]
+    if kind == "integer":
+        return "Числовой код" if column.name.endswith(("_id", "_code")) else "Целое число"
+    return ""
+
 # Fields outside the named sections stay in the main group, including new columns.
 FORM_SECTIONS = {
     "enterprises": {

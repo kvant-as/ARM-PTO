@@ -40,10 +40,11 @@ class FacilitiesTest(unittest.TestCase):
             self.assertRegex(page, f'<button id="[^"]+" type="button" class="[^"]+"(?: aria-haspopup="dialog")?>.*{action}</button>')
         for action in ("Добавить", "Удалить"):
             self.assertRegex(page, f'<button id="[^"]+" type="button" class="[^"]+"[^>]* hidden>.*{action}</button>')
-        self.assertIn('<dialog id="delete-house-dialog"', page)
-        self.assertIn('<dialog id="refresh-house-dialog"', page)
+        for action in ("delete", "refresh", "discard", "leave"):
+            self.assertIn(f'<dialog id="{action}-house-dialog"', page)
         self.assertIn("Несохранённые изменения будут потеряны.", page)
-        self.assertEqual(page.count('autofocus>Отмена</button>'), 2)
+        self.assertEqual(page.count('autofocus>Отмена</button>'), 3)
+        self.assertIn('autofocus>Остаться</button>', page)
         for path in ("/facilities/", "/facilities/enterprises?all=1",
                      "/facilities/enterprises/1/general", "/facilities/boiler-houses/1/general"):
             remote = self.client.get(path, environ_overrides={"REMOTE_ADDR": "192.0.2.1"})
@@ -186,13 +187,15 @@ class FacilitiesTest(unittest.TestCase):
             page = self.client.get(f"/facilities/boiler-houses/{key}/general").get_data(as_text=True)
             self.assertIn("<label>По ЭЭ", page)
             self.assertIn(f'name="electricity_output" inputmode="decimal" value="{value}" readonly', page)
+            self.assertIn('id="electricity-hint"', page)
+            self.assertIn("Для ввода отметьте «Мини-ТЭЦ»", page)
             self.assertNotIn("checked", page)
             self.assertIn("<dd>—</dd>", page)
         self.assertEqual(self.client.get("/facilities/boiler-houses/3/general").status_code, 404)
 
     def form_tokens(self, path):
         page = self.client.get(path).get_data(as_text=True)
-        return dict(re.findall(r'name="(_token|version)" value="([^"]+)"', page))
+        return dict(re.findall(r'name="(csrf_token|version)" value="([^"]+)"', page))
 
     def test_house_changes(self):
         self.enterprise(7, "Завод")
@@ -218,6 +221,10 @@ class FacilitiesTest(unittest.TestCase):
         path = response.json["url"]
         base = path.removesuffix("general")
         original = self.form_tokens(path)
+        for action in ("save", "delete"):
+            invalid = self.client.post(base + action, data={**original, "csrf_token": "invalid"})
+            self.assertEqual(invalid.status_code, 400)
+            self.assertIn("обновите страницу", invalid.json["message"])
         update = self.client.post(base + "save", data={
             **original, "name": "Южная", "is_mini_chp": "0", "electricity_output": "9",
             "enterprise_id": "8", "meters_heat_for_heating": "0",

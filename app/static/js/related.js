@@ -20,10 +20,10 @@ function setupEditor(root, url, cancel, saved) {
         for (const label of root.querySelectorAll("label[for]")) {
             const control = root.querySelector("#" + label.htmlFor);
             control.id = label.htmlFor = prefix + label.htmlFor;
-            const errorId = control.getAttribute("aria-describedby");
-            if (errorId) {
-                root.querySelector("#" + errorId).id = prefix + errorId;
-                control.setAttribute("aria-describedby", prefix + errorId);
+            const description = control.getAttribute("aria-describedby");
+            if (description) {
+                root.querySelector("#" + description).id = prefix + description;
+                control.setAttribute("aria-describedby", prefix + description);
             }
         }
     }
@@ -44,6 +44,16 @@ function setupEditor(root, url, cancel, saved) {
         let data;
         try {
             const response = await fetch(url, {method: "POST", body, redirect: "error"});
+            if (response.status === 400 && response.headers.get("content-type")?.includes("application/json")) {
+                const {message} = await response.json();
+                const error = root.querySelector("[role=alert]") || document.createElement("p");
+                error.setAttribute("role", "alert");
+                error.className = "error";
+                error.textContent = message;
+                form.before(error);
+                error.scrollIntoView({block: "nearest"});
+                return;
+            }
             if (response.status === 422) {
                 root.innerHTML = await response.text();
                 root.scrollTop = 0;

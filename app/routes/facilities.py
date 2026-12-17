@@ -8,7 +8,7 @@ from sqlalchemy.exc import DataError, IntegrityError
 from app.extensions import db
 from app.models import Agency, BoilerHouse, Enterprise, Territory
 from app.routes.admin import (
-    is_local_request, normalized_text, parse_value, private_response, protect_forms, search_options,
+    is_local_request, normalized_text, parse_value, private_response, search_options,
 )
 
 
@@ -31,7 +31,6 @@ HOUSE_FIELDS = {
 def protect_facilities():
     if not is_local_request():
         abort(403, "Технологические объекты доступны только на локальном компьютере.")
-    protect_forms()
 
 
 def tree_match(model, query):

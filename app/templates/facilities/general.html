@@ -26,19 +26,19 @@
 <form class="info-block house-editor" aria-labelledby="house-heading" method="post" autocomplete="off"
       action="{{ url_for('facilities.save_house', enterprise_id=info.enterprise_id) if creating else url_for('facilities.save_house', house_id=house.id) }}"
       {% if not creating %}data-id="{{ house.id }}" data-delete="{{ url_for('facilities.delete_house', house_id=house.id) }}"{% endif %}>
-    <input type="hidden" name="_token" value="{{ session.admin_token }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% if not creating %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
     <h3 id="house-heading"><span class="mini color-1">{{ icon('factory') }}</span>{{ 'Новая котельная' if creating else 'Сведения о котельной' }}</h3>
     <h4>Общие сведения</h4>
     <div class="house-fields">
-        <label>Название
-            <input name="name" value="{{ house.name or '' }}" maxlength="100" required>
+        <label>Название (обязательно)
+            <input name="name" value="{{ house.name or '' }}" maxlength="100" required placeholder="Например, Котельная № 3">
         </label>
         <label>Адрес
-            <input name="address" value="{{ house.address or '' }}" maxlength="100">
+            <input name="address" value="{{ house.address or '' }}" maxlength="100" placeholder="Улица, дом, корпус">
         </label>
         <label>Регистрационный номер
-            <input name="registration_number" value="{{ house.registration_number or '' }}" maxlength="20">
+            <input name="registration_number" value="{{ house.registration_number or '' }}" maxlength="20" placeholder="Например, А-012">
         </label>
         <label class="mini-chp">
             <input type="checkbox" name="is_mini_chp"{% if house.is_mini_chp %} checked{% elif house.is_mini_chp is none %} data-unknown{% endif %}>
@@ -46,20 +46,25 @@
         </label>
     </div>
     <h4>Производительность</h4>
+    <p class="house-hint" id="amount-hint">Введите только числа, до двух знаков после запятой. Вместо запятой можно поставить точку.</p>
     <div class="house-fields">
         <label>По ТЭ, Гкал/час
-            <input name="heat_output" inputmode="decimal" value="{{ amount(house.heat_output) }}">
+            <input name="heat_output" inputmode="decimal" value="{{ amount(house.heat_output) }}"
+                   placeholder="Например, 12,5" aria-describedby="amount-hint">
         </label>
         <label>По ЭЭ, кВт/час
-            <input name="electricity_output" inputmode="decimal" value="{{ amount(house.electricity_output) }}"{% if not house.is_mini_chp %} readonly{% endif %}>
+            <input name="electricity_output" inputmode="decimal" value="{{ amount(house.electricity_output) }}"{% if not house.is_mini_chp %} readonly{% endif %}
+                   placeholder="Например, 2,75" aria-describedby="amount-hint">
+            <span class="house-hint" id="electricity-hint">Для ввода отметьте «Мини-ТЭЦ».</span>
         </label>
     </div>
     <div class="house-fields">
         <label class="full-row">Присоединённая тепловая нагрузка, Гкал/час
-            <input name="connected_heat_load" inputmode="decimal" value="{{ amount(house.connected_heat_load) }}">
+            <input name="connected_heat_load" inputmode="decimal" value="{{ amount(house.connected_heat_load) }}"
+                   placeholder="Например, 5,75" aria-describedby="amount-hint">
         </label>
         <label class="full-row">Примечания по котельной
-            <textarea name="notes" rows="2">{{ house.notes or '' }}</textarea>
+            <textarea name="notes" rows="2" placeholder="Что важно учесть при работе с котельной">{{ house.notes or '' }}</textarea>
         </label>
     </div>
 </form>
