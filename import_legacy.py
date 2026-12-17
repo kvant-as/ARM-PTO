@@ -61,6 +61,8 @@ SOURCES = {
     "reagents": ("tabСправРеагентов", ("id", "name")),
     "pump_models": ("tabСправНасосы", MODEL_FIELDS),
     "boiler_models": ("tabСправКотлоагрегаты", MODEL_FIELDS),
+    "burner_models": ("tabСправГорелки", MODEL_FIELDS),
+    "measurement_units": ("tabСправЕдИзм", ("id", "name", "year")),
     "combustion_controller_models": ("tabСправРегГор", MODEL_FIELDS),
     "deaerator_models": ("tabСправДеараторы", MODEL_FIELDS),
     "economizer_models": ("tabСправЭкономайзеры", MODEL_FIELDS),

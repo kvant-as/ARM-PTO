@@ -16,6 +16,7 @@ TABLES = {
     },
     "Модели оборудования": {
         "boiler_models": "Котлы",
+        "burner_models": "Горелки",
         "combustion_controller_models": "Регуляторы горения",
         "deaerator_models": "Деаэраторы",
         "economizer_models": "Экономайзеры",
@@ -34,6 +35,7 @@ TABLES = {
         "installation_locations": "Места установки",
         "installation_types": "Типы прокладки",
         "insulation_types": "Типы изоляции",
+        "measurement_units": "Единицы измерения",
         "meter_types": "Типы приборов учёта",
         "pump_types": "Типы насосов",
         "reagents": "Реагенты",
@@ -120,6 +122,7 @@ def form_sections(name, columns):
 
 
 LABELS = {
+    "year": "Год",
     "short_name": "Краткое название", "use_short_name": "Выводить краткое название",
     "min_s": "Min_S", "city_code": "Код города", "district_code": "Код района",
     "secondary_city_code": "Дополнительный код города",

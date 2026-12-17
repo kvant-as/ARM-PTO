@@ -6,6 +6,7 @@ from .boiler_model import BoilerModel
 from .boiler_performance_test import BoilerPerformanceTest
 from .boiler_type import BoilerType
 from .boiler_unit import BoilerUnit
+from .burner_model import BurnerModel
 from .combustion_controller import CombustionControllerModel
 from .deaerator import DeaeratorModel
 from .document import Document
@@ -18,6 +19,7 @@ from .heat_network_segment import HeatNetworkSegment
 from .installation_location import InstallationLocation
 from .installation_type import InstallationType
 from .insulation_type import InsulationType
+from .measurement_unit import MeasurementUnit
 from .meter import Meter
 from .meter_model import MeterModel
 from .meter_type import MeterType
@@ -39,6 +41,7 @@ __all__ = [
     "BoilerPerformanceTest",
     "BoilerType",
     "BoilerUnit",
+    "BurnerModel",
     "CombustionControllerModel",
     "DeaeratorModel",
     "Document",
@@ -51,6 +54,7 @@ __all__ = [
     "InstallationLocation",
     "InstallationType",
     "InsulationType",
+    "MeasurementUnit",
     "Meter",
     "MeterModel",
     "MeterType",
