@@ -74,6 +74,12 @@
                     <button class="button" type="button" hidden>Повторить</button>
                 </div>
                 <div id="general-info"></div>
+                {% elif key == 'units' %}
+                <div id="units-status" class="empty" role="status" hidden>
+                    Не удалось загрузить котлоагрегаты
+                    <button class="button" type="button">Повторить</button>
+                </div>
+                <div id="units-info"></div>
                 {% else %}
                 <p class="empty">{{ icon('document', 28) }}Данные раздела пока недоступны</p>
                 {% endif %}

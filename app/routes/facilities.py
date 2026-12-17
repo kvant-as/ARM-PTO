@@ -4,9 +4,13 @@ from hashlib import sha256
 import sqlalchemy as sa
 from flask import Blueprint, abort, render_template, request, url_for
 from sqlalchemy.exc import DataError, IntegrityError
+from sqlalchemy.orm import aliased
 
 from app.extensions import db
-from app.models import Agency, BoilerHouse, Enterprise, Territory
+from app.models import (
+    Agency, BoilerHouse, BoilerModel, BoilerType, BoilerUnit, BurnerModel,
+    Enterprise, MeasurementUnit, Territory,
+)
 from app.routes.admin import (
     is_local_request, normalized_text, parse_value, private_response, search_options,
 )
@@ -157,6 +161,37 @@ def general(house_id):
     return render_template("facilities/general.html", info=info, house=house, version=house_version(house))
 
 
+@facilities_bp.get("/boiler-houses/<int(signed=True):house_id>/units")
+def units(house_id):
+    if not -(2**31) <= house_id < 2**31:
+        abort(404)
+    thermal = aliased(MeasurementUnit)
+    electrical = aliased(MeasurementUnit)
+    stmt = (
+        sa.select(
+            BoilerModel.brand, BoilerType.name.label("type_name"),
+            BoilerUnit.inventory_number, BoilerUnit.registration_number, BoilerUnit.commissioning_year,
+            BurnerModel.brand.label("burner"),
+            thermal.name.label("thermal_unit"), BoilerUnit.rated_thermal_power,
+            BoilerUnit.primary_thermal_efficiency, BoilerUnit.backup_thermal_efficiency,
+            electrical.name.label("electrical_unit"), BoilerUnit.rated_electrical_power,
+            BoilerUnit.primary_electrical_efficiency, BoilerUnit.backup_electrical_efficiency,
+        )
+        .select_from(BoilerUnit)
+        .outerjoin(BoilerModel)
+        .outerjoin(BoilerType)
+        .outerjoin(BurnerModel)
+        .outerjoin(thermal, thermal.id == BoilerUnit.thermal_power_unit_id)
+        .outerjoin(electrical, electrical.id == BoilerUnit.electrical_power_unit_id)
+        .where(BoilerUnit.boiler_house_id == house_id)
+        .order_by(BoilerUnit.id)
+    )
+    rows = db.session.execute(stmt).all()
+    if not rows and db.session.get(BoilerHouse, house_id) is None:
+        abort(404)
+    return render_template("facilities/units.html", units=rows)
+
+
 def current_house(house_id):
     if not -(2**31) <= house_id < 2**31:
         abort(404)
@@ -201,6 +236,7 @@ def save_house(enterprise_id=None, house_id=None):
         db.session.flush()
         result = {
             "url": url_for("facilities.general", house_id=house.id),
+            "units_url": url_for("facilities.units", house_id=house.id),
             "name": house.name,
             "message": "Котельная добавлена." if house_id is None else "Изменения сохранены.",
         }

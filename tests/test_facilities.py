@@ -5,7 +5,10 @@ from decimal import Decimal
 import sqlalchemy as sa
 
 from app import create_app, db
-from app.models import Agency, BoilerHouse, Enterprise, Pump, PumpModel, PumpType, Territory
+from app.models import (
+    Agency, BoilerHouse, BoilerModel, BoilerType, BoilerUnit, BurnerModel, Enterprise,
+    MeasurementUnit, Pump, PumpModel, PumpType, Territory,
+)
 from app.routes.facilities import PAGE_SIZE
 
 
@@ -46,7 +49,8 @@ class FacilitiesTest(unittest.TestCase):
         self.assertEqual(page.count('autofocus>Отмена</button>'), 3)
         self.assertIn('autofocus>Остаться</button>', page)
         for path in ("/facilities/", "/facilities/enterprises?all=1",
-                     "/facilities/enterprises/1/general", "/facilities/boiler-houses/1/general"):
+                     "/facilities/enterprises/1/general", "/facilities/boiler-houses/1/general",
+                     "/facilities/boiler-houses/1/units"):
             remote = self.client.get(path, environ_overrides={"REMOTE_ADDR": "192.0.2.1"})
             self.assertEqual(remote.status_code, 403)
 
@@ -176,6 +180,49 @@ class FacilitiesTest(unittest.TestCase):
         self.assertNotIn("<input", enterprise)
         self.assertNotIn("Северная", enterprise)
 
+    def test_boiler_units_for_selected_house(self):
+        self.enterprise(1, "Теплосеть")
+        db.session.add_all([
+            BoilerHouse(id=1, enterprise_id=1, name="Северная"),
+            BoilerHouse(id=2, enterprise_id=1, name="Южная"),
+            BoilerModel(id=1, brand="ДЕ-25", power=25),
+            BoilerType(id=1, name="Паровой"),
+            BurnerModel(id=1, brand="ГМГ-4", power=4),
+            MeasurementUnit(id=1, name="Гкал/час"),
+            MeasurementUnit(id=2, name="МВт"),
+            BoilerUnit(id=1, boiler_house_id=1, boiler_model_id=1, boiler_type_id=1,
+                       inventory_number="002", registration_number="Р-778", commissioning_year=1982,
+                       burner_id=1, thermal_power_unit_id=1, rated_thermal_power=Decimal("16.030"),
+                       electrical_power_unit_id=2, rated_electrical_power=Decimal("3.869"),
+                       primary_thermal_efficiency=Decimal("89.25"), backup_thermal_efficiency=85,
+                       primary_electrical_efficiency=40, backup_electrical_efficiency=35),
+            BoilerUnit(id=2, boiler_house_id=1, boiler_model_id=1, boiler_type_id=1,
+                       rated_thermal_power=10, rated_electrical_power=0, primary_thermal_efficiency=0),
+            BoilerUnit(id=3, boiler_house_id=2, boiler_model_id=1, boiler_type_id=1),
+        ])
+        db.session.commit()
+        path = "/facilities/boiler-houses/1/units"
+        self.assertIn(f'data-units="{path}"', self.client.get("/facilities/").get_data(as_text=True))
+        page = self.client.get(path).get_data(as_text=True)
+        self.assertEqual(page.count('scope="col"'), 14)
+        self.assertEqual(re.findall(r'<th colspan="4" scope="colgroup">(.*?)</th>', page),
+                         ["Выработка тепловой энергии", "Выработка электроэнергии"])
+        self.assertEqual(page.count(">КПД, %</th>"), 2)
+        self.assertEqual(re.findall(r"<td>(.*?)</td>", page), [
+            "ДЕ-25", "Паровой", "002", "Р-778", "1982", "ГМГ-4",
+            "Гкал/час", "16,03", "89,25", "85", "МВт", "3,869", "40", "35",
+            "ДЕ-25", "Паровой", "—", "—", "—", "—", "—", "10", "0", "—", "—", "0", "—", "—",
+        ])
+
+    def test_empty_and_missing_house_units(self):
+        self.enterprise(1, "Теплосеть")
+        db.session.add(BoilerHouse(id=1, enterprise_id=1, name="Северная"))
+        db.session.commit()
+        page = self.client.get("/facilities/boiler-houses/1/units").get_data(as_text=True)
+        self.assertIn("У этой котельной нет котлоагрегатов", page)
+        self.assertNotIn("<td>", page)
+        self.assertEqual(self.client.get("/facilities/boiler-houses/2/units").status_code, 404)
+
     def test_electricity_readonly_without_mini_chp(self):
         self.enterprise(1, "Теплосеть")
         db.session.add_all([
@@ -220,6 +267,7 @@ class FacilitiesTest(unittest.TestCase):
         db.session.commit()
         path = response.json["url"]
         base = path.removesuffix("general")
+        self.assertEqual(response.json["units_url"], base + "units")
         original = self.form_tokens(path)
         for action in ("save", "delete"):
             invalid = self.client.post(base + action, data={**original, "csrf_token": "invalid"})

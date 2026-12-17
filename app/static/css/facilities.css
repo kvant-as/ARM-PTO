@@ -169,7 +169,54 @@
 .skeleton-house { display: grid; grid-template-columns: subgrid; align-items: start; row-gap: var(--gap) }
 .skeleton-values > div { margin-top: 24px; width: 80% }
 .skeleton-values > div:nth-child(even) { width: 56% }
-#general-status button { margin: 12px auto 0 }
+#general-status button, #units-status button { margin: 12px auto 0 }
+#panel-units {
+    overflow: auto;
+    margin: 16px;
+    max-height: calc(70dvh / var(--ui-scale));
+}
+#panel-units::-webkit-scrollbar:horizontal { display: block; height: 14px }
+#panel-units::-webkit-scrollbar-thumb:horizontal {
+    background: var(--thumb);
+    background-clip: padding-box;
+    border-block: 4px solid transparent;
+    border-radius: var(--pill);
+}
+.boiler-units {
+    min-width: 930px;
+    font-size: 14px;
+    line-height: 1.35;
+    text-align: center;
+    background: var(--field);
+    border: 1px solid var(--line);
+    border-radius: var(--small);
+}
+.boiler-units thead { position: sticky; top: 0; z-index: 1 }
+.boiler-units :is(th, td) { padding: 10px 8px; overflow-wrap: normal }
+.boiler-units :is(th, td):not(:last-child) { border-right: 1px solid var(--line) }
+.boiler-units thead tr:first-child th {
+    background: var(--hover);
+    color: var(--accent);
+    font-size: 15px;
+    font-weight: 600;
+}
+.boiler-units thead tr:first-child th:first-child { border-top-left-radius: var(--small) }
+.boiler-units thead tr:first-child th:last-child { border-top-right-radius: var(--small) }
+.boiler-units thead tr:nth-child(2) th { background: var(--control); color: var(--ink) }
+.boiler-units td { max-width: 150px; overflow-wrap: anywhere }
+.boiler-units td:is(:first-child, :nth-child(2), :nth-child(6)) { min-width: 110px; text-align: left }
+.boiler-units td:first-child { font-weight: 600 }
+.boiler-units td:nth-child(n+7) { white-space: nowrap }
+.boiler-units td:nth-child(n+8):not(:nth-child(11)) { text-align: right }
+.boiler-units tbody tr:nth-child(even):not(:hover) td { background: var(--panel) }
+@container page (width > 760px) {
+    .boiler-units thead tr:last-child th:first-child, .boiler-units td:first-child {
+        position: sticky;
+        left: 0;
+        box-shadow: 1px 0 var(--line);
+    }
+    .boiler-units tbody tr:not(:hover) td:first-child { background: var(--field) }
+}
 #general-info {
     display: grid;
     grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);

@@ -14,6 +14,9 @@ const generalPanel = document.querySelector("#panel-general");
 const generalInfo = document.querySelector("#general-info");
 const generalStatus = document.querySelector("#general-status");
 const retry = generalStatus.querySelector("button");
+const unitsPanel = document.querySelector("#panel-units");
+const unitsInfo = document.querySelector("#units-info");
+const unitsStatus = document.querySelector("#units-status");
 const actions = document.querySelector(".house-actions");
 const addHouse = document.querySelector("#add-house");
 const deleteHouse = document.querySelector("#delete-house");
@@ -22,6 +25,8 @@ const refreshHouse = document.querySelector("#refresh-house");
 const actionStatus = document.querySelector("#action-status");
 
 let generalRequest;
+let unitsRequest;
+let unitsUrl;
 let selectedUrl;
 let selectedKind;
 let selectedWithoutHouses = false;
@@ -109,6 +114,30 @@ async function loadGeneral(url) {
     }
 }
 
+function resetUnits() {
+    unitsRequest?.abort();
+    unitsRequest = null;
+    unitsInfo.replaceChildren();
+    unitsStatus.hidden = true;
+    unitsPanel.scrollTo(0, 0);
+}
+
+async function loadUnits() {
+    if (!unitsUrl || unitsPanel.hidden || unitsRequest || unitsInfo.childElementCount) return;
+    unitsRequest = new AbortController();
+    const {signal} = unitsRequest;
+    unitsStatus.hidden = true;
+    try {
+        const html = await fetchWithSkeleton(unitsUrl, {target: unitsInfo, layout: "table", signal});
+        if (!signal.aborted) unitsInfo.innerHTML = html;
+    } catch (error) {
+        if (!signal.aborted) unitsStatus.hidden = false;
+    } finally {
+        if (!signal.aborted) unitsRequest = null;
+    }
+}
+unitsStatus.querySelector("button").onclick = loadUnits;
+
 function selectTab(selected) {
     for (const tab of tabs) {
         const active = tab === selected;
@@ -116,6 +145,7 @@ function selectTab(selected) {
         tab.tabIndex = active ? 0 : -1;
         document.getElementById(tab.getAttribute("aria-controls")).hidden = !active;
     }
+    loadUnits();
 }
 
 tabs.forEach((tab, index) => {
@@ -139,7 +169,9 @@ function highlightObject(button) {
     button?.setAttribute("aria-current", "true");
 }
 
-function showObject(url, kind, withoutHouses = false) {
+function showObject(url, kind, {withoutHouses = false, units} = {}) {
+    resetUnits();
+    unitsUrl = units;
     selectedUrl = url;
     selectedKind = kind;
     selectedWithoutHouses = withoutHouses;
@@ -188,8 +220,10 @@ function selectTreeObject(button) {
             title.querySelector("p").textContent = enterprise.querySelector("summary span").textContent;
             title.querySelector("h2").textContent = button.querySelector("span").textContent;
         }
-        showObject(button.dataset.general, isEnterprise ? "enterprise" : "house",
-            isEnterprise && !enterprise.querySelector("[data-house]"));
+        showObject(button.dataset.general, isEnterprise ? "enterprise" : "house", {
+            withoutHouses: isEnterprise && !enterprise.querySelector("[data-house]"),
+            units: button.dataset.units
+        });
     }
     highlightObject(button);
     if (document.body.clientWidth <= 760 && (!isEnterprise || selectedWithoutHouses)) {
@@ -300,7 +334,7 @@ addHouse.onclick = () => {
     confirmDiscard(() => {
         const parent = tree.querySelector(`summary[data-general="${CSS.escape(url.split("?")[0])}"]`);
         highlightObject(parent);
-        showObject(url, "new", selectedWithoutHouses);
+        showObject(url, "new", {withoutHouses: selectedWithoutHouses});
     });
 };
 
@@ -325,6 +359,8 @@ function refreshData() {
     notifyAction();
     loadTree(false, true);
     if (selectedUrl) loadGeneral(selectedUrl);
+    resetUnits();
+    loadUnits();
 }
 
 refreshHouse.onclick = () => {
@@ -368,11 +404,11 @@ async function writeHouse(form, deleting) {
         dirty = false;
         if (deleting) {
             if (!showAll.checked && !result.has_houses) showObject(null);
-            else showObject(result.url, "enterprise", !result.has_houses);
+            else showObject(result.url, "enterprise", {withoutHouses: !result.has_houses});
         } else {
             title.querySelector("h2").textContent = result.name;
             title.querySelector("p").textContent = generalInfo.querySelector(".enterprise-info dd").textContent;
-            showObject(result.url, "house");
+            showObject(result.url, "house", {units: result.units_url});
         }
         notifyAction(result.message);
         loadTree(false, true);

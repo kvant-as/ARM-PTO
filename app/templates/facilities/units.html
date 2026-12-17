@@ -1,0 +1,55 @@
+{% macro amount(value) -%}
+    {{ (value|string).rstrip('0').rstrip('.')|replace('.', ',') if value is not none else '—' }}
+{%- endmacro %}
+<table class="boiler-units" aria-label="Котлоагрегаты выбранной котельной">
+    <thead>
+        <tr>
+            <th colspan="6" rowspan="2" scope="colgroup">Котлоагрегат</th>
+            <th colspan="4" scope="colgroup">Выработка тепловой энергии</th>
+            <th colspan="4" scope="colgroup">Выработка электроэнергии</th>
+        </tr>
+        <tr>
+            <th colspan="2" scope="colgroup">Мощность</th>
+            <th colspan="2" scope="colgroup">КПД, %</th>
+            <th colspan="2" scope="colgroup">Мощность</th>
+            <th colspan="2" scope="colgroup">КПД, %</th>
+        </tr>
+        <tr>
+            <th scope="col">Марка</th>
+            <th scope="col">Тип</th>
+            <th scope="col">Инв.<br>номер</th>
+            <th scope="col">Рег.<br>номер</th>
+            <th scope="col">Год<br>ввода</th>
+            <th scope="col">Горелка</th>
+            {% for short, power, energy in [('теп.', 'тепловая', 'ТЭ'), ('электр.', 'электрическая', 'ЭЭ')] %}
+            <th scope="col">Ед. изм.<br>{{ short }}</th>
+            <th scope="col" aria-label="Номинальная {{ power }} мощность">Номинал</th>
+            <th scope="col" aria-label="КПД по {{ energy }} на основном топливе">Осн.<br>топл.</th>
+            <th scope="col" aria-label="КПД по {{ energy }} на резервном топливе">Рез.<br>топл.</th>
+            {% endfor %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for unit in units %}
+        <tr>
+            <td>{{ unit.brand or '—' }}</td>
+            <td>{{ unit.type_name or '—' }}</td>
+            <td>{{ unit.inventory_number or '—' }}</td>
+            <td>{{ unit.registration_number or '—' }}</td>
+            <td>{{ unit.commissioning_year if unit.commissioning_year is not none else '—' }}</td>
+            <td>{{ unit.burner or '—' }}</td>
+            <td>{{ unit.thermal_unit or '—' }}</td>
+            <td>{{ amount(unit.rated_thermal_power) }}</td>
+            <td>{{ amount(unit.primary_thermal_efficiency) }}</td>
+            <td>{{ amount(unit.backup_thermal_efficiency) }}</td>
+            <td>{{ unit.electrical_unit or '—' }}</td>
+            <td>{{ amount(unit.rated_electrical_power) }}</td>
+            <td>{{ amount(unit.primary_electrical_efficiency) }}</td>
+            <td>{{ amount(unit.backup_electrical_efficiency) }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% if not units %}
+<p class="empty" role="status">У этой котельной нет котлоагрегатов</p>
+{% endif %}
