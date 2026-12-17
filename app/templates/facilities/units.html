@@ -1,7 +1,5 @@
 {% from "ui.html" import icon %}
-{% macro amount(value) -%}
-    {{ (value|string).rstrip('0').rstrip('.')|replace('.', ',') if value is not none else '—' }}
-{%- endmacro %}
+{% from "facilities/unit_cells.html" import amount, relation, detail_row with context %}
 {% macro unit_row(unit) %}
 <tr data-unit="{{ unit.id }}"{% if unit %} data-version="{{ unit_version(unit) }}"{% else %} class="unit-dirty"{% endif %}>
     {% for c in columns %}
@@ -9,16 +7,12 @@
     {% set kind = field_type(c) %}
     <td>
         {% if c.foreign_keys %}
-        {% set target = (c.foreign_keys|first).column.table.name %}
-        {% set label = unit.get(c.name ~ '_label') or ('№ ' ~ value if value is not none else '—') %}
-        <div class="relation" data-options="{{ url_for('admin.data', name=target, mode='options') }}"
-             data-url="{{ url_for('admin.edit', name=target, related=1) }}" data-title="{{ titles[target] }}">
-            <input type="hidden" name="{{ c.name }}" value="{{ value if value is not none else '' }}">
-            <button type="button" class="choice-trigger" aria-haspopup="dialog" aria-expanded="false"
-                    aria-label="{{ labels[c.name] }}" title="{{ label }}" {% if not c.nullable %}data-required{% endif %}>
-                <span>{{ label }}</span>{{ icon('down', 14) }}
-            </button>
-        </div>
+        {% if loop.first %}
+        <div class="unit-selector">
+            <input type="radio" aria-label="Выбрать {{ 'котлоагрегат № ' ~ unit.id if unit else 'новый котлоагрегат' }}">
+        {% endif %}
+        {{ relation(c, value, unit.get(c.name ~ '_label')) }}
+        {% if loop.first %}</div>{% endif %}
         {% else %}
         <input name="{{ c.name }}" aria-label="{{ labels[c.name] }}" placeholder="—" autocomplete="off"
                value="{{ amount(value) if kind == 'decimal' and value is not none else (value if value is not none else '') }}"
@@ -76,3 +70,12 @@
 </table>
 <template id="new-unit-row">{{ unit_row({}) }}</template>
 <p class="empty" role="status">У этой котельной нет котлоагрегатов</p>
+{% for key, groups in details.items() %}
+<template data-records="{{ key }}">
+    {% for unit_id, records in groups.items() %}
+    <tbody data-owner="{{ unit_id }}" hidden>
+        {% for record in records %}{{ detail_row(key, record) }}{% endfor %}
+    </tbody>
+    {% endfor %}
+</template>
+{% endfor %}

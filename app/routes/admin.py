@@ -14,6 +14,7 @@ from sqlalchemy.exc import DataError, IntegrityError
 from app.extensions import db
 from app.routes.admin_labels import LABELS, TABLES, TITLES, field_placeholder, form_sections
 from app.routes.duplicates import catalog_conflict, confirmation_required, object_matches
+from app.routes.references import deletion_references, more_references
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 LOCAL = {"127.0.0.1", "::1"}
@@ -358,6 +359,13 @@ def edit(name, key=None):
                            confirmation=confirmation), 422 if errors or confirmation else 200
 
 
+@admin_bp.get("/<name>/<key>/references/<child>/<int(signed=True):after>")
+def references(name, key, child, after):
+    parent = table_for(name)
+    row = get_row(parent, key, only_id=True)
+    return more_references(parent, row.id, table_for(child), after)
+
+
 @admin_bp.route("/<name>/<key>/delete", methods=["GET", "POST"])
 def delete(name, key):
     table = table_for(name)
@@ -378,11 +386,10 @@ def delete(name, key):
         except IntegrityError:
             db.session.rollback()
             error = "Удаление невозможно. Сначала измените связанные записи."
-            if fragment:
-                return render_template("admin/delete.html", name=name, row=row, error=error), 422
-            flash(error, "error")
+            return render_template("admin/delete.html", name=name, row=row, error=error, fragment=fragment,
+                                   references=deletion_references(table, row["id"])), 422
         return redirect(url_for("admin.records", name=name))
-    return render_template("admin/delete.html", name=name, row=row)
+    return render_template("admin/delete.html", name=name, row=row, fragment=fragment)
 
 
 @admin_bp.get("/documents/<int(signed=True):key>/download")

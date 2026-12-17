@@ -1,4 +1,4 @@
-{% extends "admin/dialog.html" %}
+{% extends "admin/dialog.html" if fragment else "admin/base.html" %}
 {% from "ui.html" import icon %}
 {% block panel %}
 <section class="editor surface compact">
@@ -9,6 +9,10 @@
             <p>{{ titles[name] }}</p>
         </div>
     </div>
+    {% if error %}
+    <p class="error" role="alert">{{ error }}</p>
+    {{ references|safe }}
+    {% endif %}
     <dl class="record-summary">
         {% for field, value in row.items() %}
         {% if field != 'id' and value is not none %}
@@ -17,7 +21,6 @@
         {% endif %}
         {% endfor %}
     </dl>
-    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
     <p class="editor-note">Отменить удаление будет невозможно.</p>
     <form method="post" class="bar">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

@@ -75,13 +75,13 @@
     margin-bottom: 8px;
     font-size: 14px;
 }
-.enterprise-list, .facility-panel, #units-info {
+.enterprise-list, .facility-panel, #units-info, .unit-details {
     --thumb: color-mix(in srgb, var(--accent) 48%, var(--control));
     scrollbar-width: thin;
     scrollbar-color: var(--thumb) var(--control);
 }
 @supports selector(::-webkit-scrollbar) {
-    .enterprise-list, .facility-panel, #units-info {
+    .enterprise-list, .facility-panel, #units-info, .unit-details {
         scrollbar-width: auto;
         scrollbar-color: auto;
     }
@@ -176,14 +176,18 @@
     overflow: hidden;
     margin: 14px 16px 10px;
 }
-#units-top, #units-bottom { min-width: 0; min-height: 0; overflow: clip }
-#units-top { display: flex; flex-direction: column }
+#units-top, #units-bottom { min-width: 0; min-height: 0; overflow: clip; display: flex; flex-direction: column }
 #units-info { overflow: auto; flex: 1; min-height: 0; scroll-padding-top: 128px }
 #units-info:has(tbody tr) .empty { display: none }
-#units-info .empty { padding: 18px 8px }
+#units-info .empty, .unit-details .empty { padding: 14px 8px; font-size: 14px }
 #units-status { padding: 10px; overflow: auto }
-.units-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px }
+.units-toolbar, .unit-tools { display: flex; align-items: center; gap: 8px }
+.units-toolbar { justify-content: space-between; padding-top: 8px }
+.unit-tools { flex-shrink: 0 }
 .units-toolbar .button { min-height: 36px; font-size: 14px; padding: 7px 14px; flex-shrink: 0 }
+.edit-mode { min-width: 154px }
+.edit-mode[aria-pressed=true] { color: white; background: #0768df }
+.edit-mode[aria-pressed=false] span:last-child, .edit-mode[aria-pressed=true] span:first-of-type { display: none }
 #units-hint { color: var(--muted); font-size: 13px }
 #units-divider { position: relative; cursor: row-resize; touch-action: none; user-select: none }
 #units-divider:focus-visible { outline-offset: -3px }
@@ -205,8 +209,8 @@
 @container page (width <= 760px) {
     #panel-units { height: max(410px, calc(65dvh / var(--ui-scale))); margin-inline: 10px }
 }
-#units-info::-webkit-scrollbar:horizontal { display: block; height: 14px }
-#units-info::-webkit-scrollbar-thumb:horizontal {
+:is(#units-info, .unit-details)::-webkit-scrollbar:horizontal { display: block; height: 14px }
+:is(#units-info, .unit-details)::-webkit-scrollbar-thumb:horizontal {
     background: var(--thumb);
     background-clip: padding-box;
     border-block: 4px solid transparent;
@@ -246,6 +250,7 @@
 .boiler-units td:first-child { font-weight: 600 }
 .boiler-units td > input, .boiler-units .choice-trigger {
     display: flex;
+    width: 100%;
     height: 34px;
     padding: 4px;
     gap: 2px;
@@ -262,6 +267,11 @@
 .unit-actions button { width: 32px; height: 32px; border-radius: 9px }
 .unit-actions button:hover { background: color-mix(in srgb, currentColor 11%, transparent) }
 .boiler-units tbody tr:focus-within td { background: var(--hover) }
+#panel-units .boiler-units tr:focus { outline: none }
+#panel-units .boiler-units tr:focus td {
+    background: var(--hover);
+    box-shadow: inset 0 2px var(--accent), inset 0 -2px var(--accent);
+}
 .boiler-units .unit-dirty td:first-child { box-shadow: inset 3px 0 var(--accent) }
 .boiler-units td > input:focus, .boiler-units .choice-trigger:is(:focus, [aria-expanded=true]) {
     background: var(--field);
@@ -270,14 +280,87 @@
     box-shadow: none;
 }
 .boiler-units td [aria-invalid=true]:is(input, button) { border-color: var(--danger) }
+.boiler-units :is(.choice-trigger, input):disabled {
+    opacity: 1;
+    pointer-events: none;
+    -webkit-text-fill-color: currentColor;
+}
+.boiler-units .choice-trigger:disabled { justify-content: center }
+.boiler-units .choice-trigger:disabled .icon,
+.boiler-units input[type=date]:disabled::-webkit-calendar-picker-indicator { display: none }
+#units-top:not(.editing) tbody tr { cursor: pointer }
+:is(#units-top, #units-bottom):not(.editing) :is(.unit-actions, .unit-buttons) { display: none }
+:is(#units-top, #units-bottom):not(.editing) .boiler-units :is(th, td):has(+ .unit-actions) { border-right: 0 }
 @container page (width > 760px) {
     .boiler-units .unit-actions { position: sticky; right: 0 }
     #units-info { scroll-padding-inline: 150px 44px }
-    .boiler-units thead tr:last-child th:first-child, .boiler-units td:first-child {
+    #units-info thead tr:last-child th:first-child, #units-info td:first-child {
         position: sticky;
         left: 0;
         box-shadow: 1px 0 var(--line);
     }
+}
+.unit-selector, .detail-document { display: flex; align-items: center; gap: 2px }
+.unit-selector .relation, .detail-document .relation { min-width: 0; flex: 1 }
+.detail-document a { display: flex; padding: 6px }
+.unit-selector input, .unit-details td > input[type=checkbox] {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    margin: 0 4px;
+    cursor: pointer;
+    accent-color: var(--accent);
+}
+#units-info tbody tr[aria-current] td { background: var(--hover) }
+#units-info [aria-current] td:first-child { color: var(--accent) }
+#units-info :is(.unit-dirty, .has-detail-changes) td:first-child { box-shadow: inset 3px 0 var(--accent), 1px 0 var(--line) }
+#units-top, #units-bottom { container-type: inline-size }
+.unit-details { flex: 1; overflow: auto; scroll-padding: 68px 44px 0 0 }
+.unit-details:focus-visible { outline-offset: -3px }
+.unit-details:has(tbody:not([hidden]) tr) .empty { display: none }
+.unit-details table { min-width: 340px }
+#panel-tests table { min-width: 790px }
+#panel-flushes table { min-width: 620px }
+.unit-details :is(.col-conducted_at, .col-flushed_at) { width: 158px }
+.unit-details .col-organization_id { width: 29% }
+.unit-details .col-is_primary { width: 32% }
+.unit-details .col-document_id { width: 15% }
+.unit-details .boiler-units thead tr th { font-size: 14px; padding: 8px 5px }
+.unit-details td > input[type=checkbox] { margin: auto }
+.detail-tabs { display: flex; align-items: stretch; gap: 3px }
+.detail-tabs button {
+    padding: 8px 12px;
+    border-radius: var(--small);
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.35;
+    font-weight: 550;
+    text-wrap: balance;
+    overflow-wrap: normal;
+}
+.detail-tabs button:hover { background: var(--control) }
+.detail-tabs [aria-selected=true] { color: var(--accent); background: var(--hover) }
+@container (width < 875px) {
+    .detail-tabs button { padding: 6px; font-size: 13px }
+    .unit-tools .button { padding-inline: 8px; font-size: 13px }
+    .edit-mode { min-width: 136px }
+}
+@container (width < 700px) {
+    #units-bottom .units-toolbar { flex-direction: column; gap: 4px; padding-top: 4px }
+    .detail-tabs { width: 100%; justify-content: space-between }
+    .detail-tabs button { padding: 4px; flex: 1 1 auto; line-height: 1.2 }
+    .unit-tools { margin-left: auto }
+    .unit-tools .button { min-height: 32px; padding-block: 4px }
+}
+@container (width < 540px) {
+    #units-top .units-toolbar { flex-direction: column; gap: 4px; padding-top: 4px }
+    #units-hint:empty { display: none }
+    .unit-tools { width: 100%; gap: 5px }
+    .unit-tools .button { min-width: 0; flex: 1 1 auto; gap: 4px; padding-inline: 5px }
+}
+@container (width < 355px) {
+    .detail-tabs button { padding-inline: 1px; font-size: 12px }
+    .unit-tools .button { font-size: 12px }
 }
 #general-info {
     display: grid;
@@ -321,7 +404,7 @@ dialog.house-dialog {
 .dialog-details dd { margin: 3px 0 0; font-weight: 550 }
 .dialog-actions { justify-content: flex-end }
 .dialog-actions .cancel { background: var(--panel); color: var(--ink) }
-:is(#save-house-dialog, #duplicate-house-dialog) { width: min(740px, 94%) }
+:is(#save-house-dialog, #duplicate-house-dialog, #blocked-house-dialog) { width: min(740px, 94%) }
 :is(#save-house-dialog, #duplicate-house-dialog) form {
     display: flex;
     flex-direction: column;

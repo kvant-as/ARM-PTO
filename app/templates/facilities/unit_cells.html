@@ -1,0 +1,63 @@
+{% from "ui.html" import icon %}
+{% macro edit_toggle(target, label) %}
+<button type="button" class="button edit-mode" aria-controls="{{ target }}" aria-pressed="false"
+        aria-label="{{ label }}" disabled>
+    {{ icon('edit', 17) }}<span>Редактировать</span><span>К просмотру</span>
+</button>
+{% endmacro %}
+
+{% macro amount(value) -%}
+    {{ (value|string).rstrip('0').rstrip('.')|replace('.', ',') if value is not none else '' }}
+{%- endmacro %}
+
+{% macro relation(c, value=None, text=None) %}
+{% set target = (c.foreign_keys|first).column.table.name %}
+{% set label = text or ('№ ' ~ value if value is not none else '—') %}
+<div class="relation" data-options="{{ url_for('admin.data', name=target, mode='options') }}"
+     data-url="{{ url_for('admin.edit', name=target, related=1) }}" data-title="{{ titles[target] }}">
+    <input type="hidden" name="{{ c.name }}" value="{{ value if value is not none else '' }}">
+    <button type="button" class="choice-trigger" aria-haspopup="dialog" aria-expanded="false"
+            aria-label="{{ labels[c.name] }}" title="{{ label }}" {% if not c.nullable %}data-required{% endif %}>
+        <span>{{ label }}</span>{{ icon('down', 14) }}
+    </button>
+</div>
+{% endmacro %}
+
+{% macro detail_row(key, record) %}
+<tr data-kind="{{ key }}" data-detail="{{ record.id }}"
+    {% if record %}data-version="{{ unit_version(record, detail_tables[key]) }}"{% else %}class="unit-dirty"{% endif %}>
+    {% for c in detail_columns[key] %}
+    {% set value = record.get(c.name) %}
+    <td>
+        {% if c.name == 'document_id' %}
+        <div class="detail-document">
+            {{ relation(c, value) }}
+            <a data-download="{{ url_for('admin.download', key=0) }}" download title="Скачать документ"
+               {% if value is not none %}href="{{ url_for('admin.download', key=value) }}"{% else %}hidden{% endif %}>
+                {{ icon('document', 16) }}
+            </a>
+        </div>
+        {% elif c.foreign_keys %}
+        {{ relation(c, value, record.get(c.name ~ '_label')) }}
+        {% elif field_type(c) == 'select' %}
+        <input type="checkbox" name="{{ c.name }}" aria-label="{{ labels[c.name] }}" {% if value %}checked{% endif %}>
+        {% elif field_type(c) == 'datetime-local' %}
+        <input type="date" name="{{ c.name }}" aria-label="{{ labels[c.name] }}" required
+               {% if value %}value="{{ value.date().isoformat() }}" title="{{ value.strftime('%d.%m.%Y %H:%M') }}"{% endif %}>
+        {% else %}
+        <input inputmode="decimal" name="{{ c.name }}" aria-label="{{ labels[c.name] }}"
+               value="{{ amount(value) }}" autocomplete="off" placeholder="—" required>
+        {% endif %}
+    </td>
+    {% endfor %}
+    <td class="unit-actions">
+        {% if record %}
+        <button type="button" class="danger" aria-haspopup="dialog" title="Удалить запись № {{ record.id }}"
+                data-delete-detail="{{ url_for('facilities.delete_detail', house_id=house_id,
+                    unit_id=record.boiler_unit_id, key=key, detail_id=record.id) }}">{{ icon('trash', 17) }}</button>
+        {% else %}
+        <button type="button" class="danger" title="Убрать новую строку" data-delete-detail="">{{ icon('close', 17) }}</button>
+        {% endif %}
+    </td>
+</tr>
+{% endmacro %}

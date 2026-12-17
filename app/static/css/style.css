@@ -615,6 +615,38 @@ main:has(.single), dialog:has(.single) { max-width: 560px }
 .record-summary :is(dt,dd) { border-top: 1px solid var(--line); padding-block: 10px; margin: 0; white-space: pre-wrap }
 .record-summary dt { color: var(--muted); padding-right: 12px }
 .record-summary:empty { display: none }
+.editor .record-summary + .error, .editor-head + .error { margin-top: 16px }
+.delete-references { margin: 16px 0; font-size: 14px; overflow-wrap: anywhere }
+.delete-references h3, .reference-group h4 { display: flex; align-items: center; gap: 8px; margin: 0 }
+.delete-references h3 { font-size: 16px; margin-bottom: 10px }
+.delete-references :is(h3, h4) span {
+    padding: 1px 8px;
+    border-radius: var(--pill);
+    background: var(--hover);
+    color: var(--accent);
+    font-size: 13px;
+}
+.reference-list {
+    max-height: min(390px, calc(42dvh / var(--ui-scale)));
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--panel);
+    border-radius: var(--small);
+    border: 1px solid var(--line);
+    scroll-padding-top: 44px;
+}
+.reference-group h4 { padding: 9px 14px; background: var(--control); font-size: 14px }
+.reference-group a {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 16px;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--line);
+}
+.reference-group a span { color: var(--ink) }
+.reference-group a:is(:hover, :focus-visible) { background: var(--hover); text-decoration: none; outline-offset: -3px }
+.reference-group .button { margin: 8px auto; font-size: 13px; min-height: 34px; padding: 6px 12px }
 small { display: block; margin-top: 6px; color: var(--muted) }
 dialog {
     position: fixed;
@@ -656,7 +688,8 @@ p.error { background: light-dark(#ffebee, #491d32) }
     .favorite:hover, .directory th button:hover, .table-link:hover { color: var(--accent) }
     .actions a:hover { text-decoration: underline }
 }
-button:not(:disabled):active, .button:active, nav a:active { transform: scale(.965) }
+/* Keep the whole picker clickable between pointer down and pointer up. */
+button:not(:disabled, .choice-trigger):active, .button:active, nav a:active { transform: scale(.965) }
 
 /* Data placeholders */
 .skeleton {

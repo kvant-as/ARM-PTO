@@ -1,0 +1,11 @@
+<section class="delete-references" aria-label="Связанные записи" data-parent="{{ key }}">
+    <h3>Связанные записи <span>{{ total }}</span></h3>
+    <div class="reference-list" tabindex="0">
+        {% for group in groups %}
+        <div class="reference-group">
+            <h4>{{ group.title }} <span>{{ group.total }}</span></h4>
+            {% include "reference_rows.html" %}
+        </div>
+        {% endfor %}
+    </div>
+</section>

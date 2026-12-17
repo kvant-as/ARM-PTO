@@ -7,8 +7,8 @@ const message = document.querySelector(".enterprise-list [role=status]");
 const more = document.querySelector("#load-more");
 const house = document.querySelector("#house");
 const placeholder = document.querySelector("#choose-house");
-const tabs = [...house.querySelectorAll('[role="tab"]')];
 const tabList = house.querySelector(".house-tabs");
+const tabs = [...tabList.querySelectorAll('[role="tab"]')];
 const title = house.querySelector(".house-title");
 const generalPanel = document.querySelector("#panel-general");
 const generalInfo = document.querySelector("#general-info");
@@ -16,6 +16,7 @@ const generalStatus = document.querySelector("#general-status");
 const retry = generalStatus.querySelector("button");
 const unitsPanel = document.querySelector("#panel-units");
 const unitsInfo = document.querySelector("#units-info");
+const unitsBottom = document.querySelector("#units-bottom");
 const unitsStatus = document.querySelector("#units-status");
 const addUnit = document.querySelector("#add-unit");
 const actions = document.querySelector(".house-actions");
@@ -27,6 +28,7 @@ const actionStatus = document.querySelector("#action-status");
 
 let generalRequest;
 let unitsRequest;
+let unitsLoading;
 let unitsUrl;
 let houseTab = tabs[0];
 let selectedUrl;
@@ -77,7 +79,7 @@ async function loadGeneral(url) {
     generalRequest = new AbortController();
     const {signal} = generalRequest;
     addHouse.disabled = true;
-    unitsInfo.inert = addUnit.disabled = true;
+    unitsInfo.inert = unitsBottom.inert = editUnits.disabled = addUnit.disabled = true;
     generalInfo.replaceChildren();
     generalPanel.scrollTop = 0;
     generalStatus.hidden = false;
@@ -92,7 +94,8 @@ async function loadGeneral(url) {
         addHouse.disabled = false;
         const form = generalInfo.querySelector("form");
         unitsInfo.inert = !form;
-        addUnit.disabled = !form || !unitsInfo.querySelector("table");
+        unitsBottom.inert = !form || split === 100;
+        editUnits.disabled = addUnit.disabled = !form || !unitsInfo.querySelector("table");
         if (form) {
             form.onsubmit = event => {
                 event.preventDefault();
@@ -123,25 +126,32 @@ async function loadGeneral(url) {
 function resetUnits() {
     unitsRequest?.abort();
     unitsRequest = null;
-    if (unitsInfo.querySelector(".choice-popup")) closeChoices?.(false);
+    if (unitsPanel.querySelector(".choice-popup")) closeChoices?.(false);
+    resetUnitDetails();
     unitsInfo.replaceChildren();
     document.querySelector("#units-hint").textContent = "";
     unitsStatus.hidden = true;
-    addUnit.disabled = true;
+    editUnits.disabled = addUnit.disabled = true;
+    setTableEditing(unitsTop, false);
     unitsInfo.scrollTo(0, 0);
 }
 
-async function loadUnits() {
-    if (!unitsUrl || unitsPanel.hidden || unitsRequest || unitsInfo.childElementCount) return;
+function loadUnits() {
+    if (unitsRequest) return unitsLoading;
+    if (!unitsUrl || unitsPanel.hidden || unitsInfo.childElementCount) return;
     unitsRequest = new AbortController();
-    const {signal} = unitsRequest;
+    unitsLoading = fetchUnits(unitsRequest.signal);
+    return unitsLoading;
+}
+
+async function fetchUnits(signal) {
     unitsStatus.hidden = true;
     try {
         const html = await fetchWithSkeleton(unitsUrl, {target: unitsInfo, layout: "table", signal});
         if (signal.aborted) return;
         unitsInfo.innerHTML = html;
         setupUnitTable();
-        addUnit.disabled = unitsInfo.inert;
+        editUnits.disabled = addUnit.disabled = unitsInfo.inert;
     } catch (error) {
         if (!signal.aborted) unitsStatus.hidden = false;
     } finally {
@@ -150,34 +160,41 @@ async function loadUnits() {
 }
 unitsStatus.querySelector("button").onclick = loadUnits;
 
-function selectTab(selected) {
-    if (selectedKind === "house") houseTab = selected;
-    for (const tab of tabs) {
+function activateTab(group, selected) {
+    for (const tab of group) {
         const active = tab === selected;
         tab.setAttribute("aria-selected", active);
         tab.tabIndex = active ? 0 : -1;
         document.getElementById(tab.getAttribute("aria-controls")).hidden = !active;
     }
-    addHouse.hidden = selectedKind !== "enterprise" && selectedKind !== "house";
-    deleteHouse.hidden = selectedKind !== "house";
-    loadUnits();
 }
 
-tabs.forEach((tab, index) => {
-    tab.onclick = () => selectTab(tab);
-    tab.onkeydown = event => {
-        const target = {
-            ArrowLeft: tabs.at(index - 1),
-            ArrowRight: tabs[(index + 1) % tabs.length],
-            Home: tabs[0],
-            End: tabs.at(-1)
-        }[event.key];
-        if (!target) return;
-        event.preventDefault();
-        selectTab(target);
-        target.focus();
-    };
-});
+function selectTab(selected) {
+    if (selectedKind === "house") houseTab = selected;
+    activateTab(tabs, selected);
+    addHouse.hidden = selectedKind !== "enterprise" && selectedKind !== "house";
+    deleteHouse.hidden = selectedKind !== "house";
+    return loadUnits();
+}
+
+function setupTabs(group, select) {
+    group.forEach((tab, index) => {
+        tab.onclick = () => select(tab);
+        tab.onkeydown = event => {
+            const target = {
+                ArrowLeft: group.at(index - 1),
+                ArrowRight: group[(index + 1) % group.length],
+                Home: group[0],
+                End: group.at(-1)
+            }[event.key];
+            if (!target) return;
+            event.preventDefault();
+            select(target);
+            target.focus();
+        };
+    });
+}
+setupTabs(tabs, selectTab);
 
 function highlightObject(button) {
     tree.querySelector("[aria-current]")?.removeAttribute("aria-current");
@@ -420,39 +437,37 @@ function prepareSave(form) {
     }
     if (changes.length) previewGroup(creating ? "Новая котельная" : "Общие сведения", changes);
 
-    const changedRows = [...unitsInfo.querySelectorAll(".unit-dirty")];
+    const changedRows = [...unitsInfo.querySelectorAll(".unit-dirty, .has-detail-changes")];
     let added = 0;
     for (const row of changedRows) {
-        const values = unitChanges(row);
-        const fields = [];
-        for (const input of row.querySelectorAll("input[name]")) {
-            if (!(input.name in values)) continue;
-            if (input.type === "hidden") {
-                const button = input.nextElementSibling;
-                const before = input.dataset.original ? input.dataset.originalLabel + " · № " + input.dataset.original : "";
-                const after = input.value ? button.querySelector("span").textContent + " · № " + input.value : "";
-                fields.push([button.getAttribute("aria-label"), before, after]);
-            } else {
-                fields.push([input.getAttribute("aria-label"), input.dataset.original, input.value.trim()]);
-            }
-        }
         const brand = row.querySelector('[name="boiler_model_id"]');
-        const title = values.id ? "Котлоагрегат № " + values.id + " · " + brand.dataset.originalLabel
+        const title = row.dataset.unit ? "Котлоагрегат № " + row.dataset.unit + " · " + brand.dataset.originalLabel
             : "Новый котлоагрегат · " + (++added);
-        previewGroup(title, fields);
+        const values = previewUnitRow(row, title);
+        values.details = changedDetails(row).map(detail => previewUnitRow(detail, title));
         data.append("unit_changes", JSON.stringify(values));
     }
     if (!changes.length && !changedRows.length) return null;
     return {data, changedRows, unitsOnly: !changes.length};
 }
 
-function showUnitError(row, name) {
+function showUnitError(row, name, detailIndex) {
     selectTab(document.querySelector("#tab-units"));
-    revealUnitTable();
+    selectUnit(row);
+    if (detailIndex === undefined) {
+        setTableEditing(unitsTop, true);
+        revealUnitTable();
+    } else {
+        setTableEditing(unitsBottom, true);
+        row = changedDetails(row)[detailIndex];
+        selectDetailTab(document.getElementById("tab-" + row.dataset.kind));
+        revealDetails();
+    }
     const input = row.querySelector(`input[name="${name}"]`);
     const control = input.type === "hidden" ? input.nextElementSibling : input;
     control.setAttribute("aria-invalid", "true");
     requestAnimationFrame(() => control.focus());
+    return control.getAttribute("aria-label");
 }
 
 async function writeHouse(form, save) {
@@ -467,6 +482,14 @@ async function writeHouse(form, save) {
         const response = await fetch(deleting ? form.dataset.delete : form.action, {method: "POST", body: data});
         const result = await response.json().catch(() => ({}));
         if (!response.ok) {
+            if (deleting && result.references) {
+                notifyAction();
+                const dialog = document.querySelector("#blocked-house-dialog");
+                dialog.querySelector("p").textContent = form.elements.namedItem("name").defaultValue + " · № " + form.dataset.id;
+                dialog.querySelector(".blocked-records").innerHTML = result.references;
+                dialog.showModal();
+                return;
+            }
             if (save && response.status === 409 && result.duplicate_confirmation) {
                 notifyAction();
                 const comparison = document.querySelector("#duplicate-comparison");
@@ -480,7 +503,7 @@ async function writeHouse(form, save) {
             }
             const row = changedRows[result.unit_index];
             if (row) {
-                showUnitError(row, result.field);
+                showUnitError(row, result.field, result.detail_index);
             } else if (result.field) {
                 selectTab(tabs[0]);
                 const field = form.elements.namedItem(result.field);
@@ -494,9 +517,10 @@ async function writeHouse(form, save) {
         }
         if (!result.url) throw new Error();
         houseDirty = dirty = false;
+        const selectedId = result.saved_unit_ids?.[changedRows.indexOf(selectedUnit)] ?? selectedUnit?.dataset.unit;
         if (unitsOnly) {
             notifyAction(result.message);
-            await reloadSavedUnits(changedRows.some(row => !row.dataset.unit));
+            await reloadSavedUnits(selectedId);
             return;
         }
         if (deleting) {
@@ -506,6 +530,7 @@ async function writeHouse(form, save) {
             title.querySelector("h2").textContent = result.name;
             title.querySelector("p").textContent = generalInfo.querySelector(".enterprise-info dd").textContent;
             showObject(result.url, "house", {units: result.units_url});
+            preferredUnitId = selectedId;
         }
         notifyAction(result.message);
         loadTree(false, true);
@@ -534,6 +559,17 @@ saveHouse.onclick = () => {
         showUnitError(missing.closest("[data-unit]"), missing.previousElementSibling.name);
         notifyAction("Выберите марку и тип для каждого котлоагрегата.", true);
         return;
+    }
+    for (const row of unitsInfo.querySelectorAll(".has-detail-changes")) {
+        for (const [index, detail] of changedDetails(row).entries()) {
+            const missing = [...detail.querySelectorAll('input[required], .relation input[value=""] + [data-required]')]
+                .find(control => !control.value.trim());
+            if (!missing) continue;
+            const field = missing.matches("button") ? missing.previousElementSibling : missing;
+            const label = showUnitError(row, field.name, index);
+            notifyAction(label + (field.type === "hidden" ? " — выберите запись из списка." : " — заполните поле."), true);
+            return;
+        }
     }
     const save = prepareSave(form);
     if (!save) {

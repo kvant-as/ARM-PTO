@@ -1,32 +1,143 @@
 const unitsHint = document.querySelector("#units-hint");
+const unitsTop = document.querySelector("#units-top");
+const editUnits = unitsTop.querySelector(".edit-mode");
+const editDetails = unitsBottom.querySelector(".edit-mode");
+const detailTabs = [...unitsBottom.querySelectorAll('[role="tab"]')];
+const detailButtons = unitsBottom.querySelectorAll("[data-add-detail]");
+const detailPanels = unitsBottom.querySelectorAll(".unit-details");
+let selectedUnit;
+let preferredUnitId;
+let nextDraft = 0;
+
+function setTableEditing(section, editing) {
+    if (section.querySelector(".choice-popup")) closeChoices?.(false);
+    section.classList.toggle("editing", editing);
+    section.querySelector(".edit-mode").setAttribute("aria-pressed", editing);
+    // Keep selection and document links usable in view mode.
+    for (const control of section.querySelectorAll(".choice-trigger, td > input[name], .unit-actions button")) {
+        control.disabled = !editing;
+    }
+}
+
+for (const section of [unitsTop, unitsBottom]) {
+    section.querySelector(".edit-mode").onclick = () => setTableEditing(section, !section.classList.contains("editing"));
+}
+
+function selectDetailTab(tab) {
+    activateTab(detailTabs, tab);
+    for (const button of detailButtons) button.hidden = tab.id !== "tab-" + button.dataset.addDetail;
+}
+setupTabs(detailTabs, selectDetailTab);
+
+// Keep unsaved changes in both tables when following a blocked deletion.
+const referenceTabs = {
+    boiler_fuels: "fuels", boiler_performance_tests: "tests", boiler_flushes: "flushes"
+};
+document.addEventListener("click", async event => {
+    const link = event.target.closest(".delete-references a[data-reference]");
+    if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const {reference, key} = link.dataset;
+    const kind = referenceTabs[reference];
+    if (!kind && reference !== "boiler_units") return;
+    const dialog = link.closest("dialog");
+    const owner = kind ? link.closest(".delete-references").dataset.parent : key;
+    event.preventDefault();
+    await selectTab(document.querySelector("#tab-units"));
+    if (!dialog.open || !link.isConnected) return;
+    const unit = unitsInfo.querySelector(`[data-unit="${owner}"]`);
+    const row = kind ? unitsBottom.querySelector(
+        `tbody[data-owner="${owner}"] [data-kind="${kind}"][data-detail="${key}"]`) : unit;
+    if (!unit || !row) {
+        // A record added in another session may not be in the local draft.
+        link.removeAttribute("data-reference");
+        link.querySelector("span").textContent = "Нет в текущей таблице. Открыть в администрировании";
+        return;
+    }
+    dialog.addEventListener("close", () => {
+        selectUnit(unit);
+        if (kind) {
+            selectDetailTab(document.getElementById("tab-" + kind));
+            revealDetails();
+        } else {
+            revealUnitTable();
+        }
+        row.tabIndex = -1;
+        row.focus({preventScroll: true});
+        row.scrollIntoView({block: "center", inline: "nearest"});
+    }, {once: true});
+    dialog.close();
+});
+
+function resetUnitDetails() {
+    preferredUnitId = null;
+    for (const body of unitsBottom.querySelectorAll("tbody")) body.remove();
+    selectUnit(null);
+}
+
+function selectUnit(row) {
+    if (row === selectedUnit) return;
+    if (selectedUnit) {
+        selectedUnit.removeAttribute("aria-current");
+        selectedUnit.querySelector("[type=radio]").checked = false;
+    }
+    selectedUnit = row;
+    if (row) {
+        row.setAttribute("aria-current", "true");
+        row.querySelector("[type=radio]").checked = true;
+    }
+    for (const button of detailButtons) button.disabled = !row;
+    editDetails.disabled = !row;
+    if (!row) setTableEditing(unitsBottom, false);
+    for (const panel of detailPanels) {
+        for (const body of panel.querySelectorAll("tbody")) body.hidden = body.dataset.owner !== row?.dataset.owner;
+        const empty = panel.querySelector(".empty");
+        empty.textContent = row ? empty.dataset.empty : "Выберите котлоагрегат";
+        panel.scrollTo(0, 0);
+    }
+}
+
+for (const type of ["focusin", "click"]) {
+    unitsInfo.addEventListener(type, event => {
+        const row = event.target.closest("[data-unit]");
+        if (row) selectUnit(row);
+    });
+}
 
 function setupUnitTable() {
-    setupRelations(unitsInfo);
-    for (const input of unitsInfo.querySelectorAll("input[name]")) {
+    for (const template of unitsInfo.querySelectorAll("[data-records]")) {
+        document.querySelector("#panel-" + template.dataset.records + " table").append(template.content);
+    }
+    setupRelations(unitsPanel);
+    setTableEditing(unitsTop, false);
+    setTableEditing(unitsBottom, false);
+    const rows = [...unitsInfo.querySelectorAll("[data-unit]")];
+    for (const row of rows) row.dataset.owner = row.dataset.unit;
+    selectUnit(rows.find(row => row.dataset.unit === String(preferredUnitId)) || rows[0] || null);
+    for (const input of unitsPanel.querySelectorAll("input[name]")) {
         // Updating a hidden input also updates its defaultValue.
-        input.dataset.original = input.value;
+        input.dataset.original = cellValue(input);
         if (input.type === "hidden") input.dataset.originalLabel = input.nextElementSibling.querySelector("span").textContent;
     }
 }
 
-async function reloadSavedUnits(added) {
+async function reloadSavedUnits(selectedId) {
     const url = unitsUrl;
     const {scrollTop, scrollLeft} = unitsInfo;
     resetUnits();
+    preferredUnitId = selectedId;
     await loadUnits();
-    if (unitsUrl === url) unitsInfo.scrollTo(scrollLeft, added ? unitsInfo.scrollHeight : scrollTop);
+    if (unitsUrl === url) {
+        unitsInfo.scrollTo(scrollLeft, scrollTop);
+        selectedUnit?.scrollIntoView({block: "nearest", inline: "nearest"});
+    }
 }
 
-function unitChanges(row) {
-    const values = {id: row.dataset.unit, version: row.dataset.version};
-    for (const input of row.querySelectorAll("input[name]")) {
-        if (input.value !== (input.dataset.original ?? "")) values[input.name] = input.value;
-    }
-    return values;
+function cellValue(input) {
+    return input.type === "checkbox" ? (input.checked ? "1" : "0") : input.value;
 }
 
 function reflectUnitChanges() {
-    const changed = unitsInfo.querySelector(".unit-dirty");
+    const changed = unitsPanel.querySelector(".unit-dirty");
     dirty = houseDirty || !!changed;
     unitsHint.textContent = changed ? "Есть несохранённые изменения" : "";
     notifyAction();
@@ -35,7 +146,6 @@ function reflectUnitChanges() {
 function editCell(event) {
     const input = event.target;
     if (!input.matches("input[name]")) return;
-    const row = input.closest("[data-unit]");
     if (input.type === "hidden") {
         const button = input.nextElementSibling;
         const label = button.querySelector("span");
@@ -43,21 +153,32 @@ function editCell(event) {
         const parts = label.textContent.split(" · ");
         if (input.name === "boiler_model_id" || input.name === "burner_id") parts.pop();
         label.textContent = input.value ? parts.slice(1).join(" · ") || "№ " + input.value : "—";
+        if (input.name === "document_id") {
+            const link = input.closest("td").querySelector("[data-download]");
+            link.hidden = !input.value;
+            if (input.value) link.href = link.dataset.download.replace("/0/", "/" + input.value + "/");
+            else link.removeAttribute("href");
+        }
     }
+    if (input.type === "date") input.removeAttribute("title");
     input.removeAttribute("aria-invalid");
-    row.classList.toggle("unit-dirty", !row.dataset.unit ||
-        [...row.querySelectorAll("input[name]")].some(field => field.value !== field.dataset.original));
+    const row = input.closest("[data-unit], [data-detail]");
+    row.classList.toggle("unit-dirty", !row.dataset.version ||
+        [...row.querySelectorAll("input[name]")].some(field => cellValue(field) !== field.dataset.original));
+    if (row.hasAttribute("data-detail")) markDetailChanges();
     reflectUnitChanges();
 }
 
-unitsInfo.addEventListener("input", editCell);
-unitsInfo.addEventListener("change", event => {
+unitsPanel.addEventListener("input", editCell);
+unitsPanel.addEventListener("change", event => {
     if (event.target.type === "hidden") editCell(event);
 });
 
 addUnit.onclick = () => {
     revealUnitTable();
+    setTableEditing(unitsTop, true);
     const row = unitsInfo.querySelector("#new-unit-row").content.firstElementChild.cloneNode(true);
+    row.dataset.owner = "new-" + (++nextDraft);
     unitsInfo.querySelector("tbody").append(row);
     setupRelations(row);
     reflectUnitChanges();
@@ -70,7 +191,10 @@ unitsInfo.addEventListener("click", event => {
     if (!button) return;
     const row = button.closest("[data-unit]");
     function removeRow() {
+        const next = row.nextElementSibling || row.previousElementSibling;
+        for (const body of unitsBottom.querySelectorAll(`tbody[data-owner="${row.dataset.owner}"]`)) body.remove();
         row.remove();
+        if (selectedUnit === row) selectUnit(next);
         reflectUnitChanges();
         addUnit.focus({preventScroll: true});
     }
@@ -81,8 +205,84 @@ unitsInfo.addEventListener("click", event => {
     });
 });
 
+function changedDetails(row) {
+    return [...unitsBottom.querySelectorAll(`tbody[data-owner="${row.dataset.owner}"] .unit-dirty`)];
+}
+
+function markDetailChanges() {
+    selectedUnit.classList.toggle("has-detail-changes", changedDetails(selectedUnit).length > 0);
+}
+
+function previewUnitRow(row, title) {
+    const {unit, detail, kind, version} = row.dataset;
+    const values = {id: unit ?? detail, kind, version};
+    const fields = [];
+    for (const input of row.querySelectorAll("input[name]")) {
+        const value = cellValue(input);
+        const original = input.dataset.original ?? "";
+        if (value === original) continue;
+        const control = input.type === "hidden" ? input.nextElementSibling : input;
+        values[input.name] = value;
+        let before = original;
+        let after = value.trim();
+        if (input.type === "checkbox") {
+            before = original ? (original === "1" ? "Да" : "Нет") : "";
+            after = input.checked ? "Да" : "Нет";
+        } else if (input.type === "date") {
+            before = original.split("-").reverse().join(".");
+            after = after.split("-").reverse().join(".");
+        } else if (input.type === "hidden") {
+            const label = (code, text) => !code ? "" : text === "№ " + code ? text : text + " · № " + code;
+            before = label(original, input.dataset.originalLabel);
+            after = label(value, control.querySelector("span").textContent);
+        }
+        fields.push([control.getAttribute("aria-label"), before, after]);
+    }
+    if (kind) title += " · " + row.closest("table").getAttribute("aria-label") + (detail ? " № " + detail : " · Новая запись");
+    if (fields.length) previewGroup(title, fields);
+    return values;
+}
+
+function revealDetails() {
+    if (unitsBottom.querySelector(".unit-details:not([hidden])").clientHeight < 110) resizeUnits(40);
+}
+
+for (const button of detailButtons) {
+    button.onclick = () => {
+        if (!selectedUnit) return;
+        revealDetails();
+        setTableEditing(unitsBottom, true);
+        const panel = document.getElementById("panel-" + button.dataset.addDetail);
+        const table = panel.querySelector("table");
+        const body = table.querySelector("tbody:not([hidden])") || table.createTBody();
+        body.dataset.owner = selectedUnit.dataset.owner;
+        const row = panel.querySelector("template").content.firstElementChild.cloneNode(true);
+        body.append(row);
+        setupRelations(row);
+        markDetailChanges();
+        reflectUnitChanges();
+        panel.scrollLeft = 0;
+        row.querySelector(".choice-trigger, input:not([type=hidden])").focus();
+    };
+}
+
+unitsBottom.addEventListener("click", event => {
+    const button = event.target.closest("[data-delete-detail]");
+    if (!button) return;
+    function removeRow() {
+        button.closest("tr").remove();
+        markDetailChanges();
+        reflectUnitChanges();
+        unitsBottom.querySelector("[data-add-detail]:not([hidden])").focus({preventScroll: true});
+    }
+    if (!button.dataset.deleteDetail) return removeRow();
+    openEditor(button.dataset.deleteDetail, button, result => {
+        removeRow();
+        notifyAction(result.message);
+    });
+});
+
 const divider = document.querySelector("#units-divider");
-const unitsTop = document.querySelector("#units-top");
 let split = Number(preferences.read("pto.units.split", "60"));
 
 function resizeUnits(percent) {
@@ -91,6 +291,7 @@ function resizeUnits(percent) {
     unitsPanel.style.setProperty("--units-top", split + "fr");
     unitsPanel.style.setProperty("--units-bottom", (100 - split) + "fr");
     unitsTop.inert = split === 0;
+    unitsBottom.inert = split === 100 || unitsInfo.inert;
 }
 
 function revealUnitTable() {

@@ -126,7 +126,22 @@ class AdminTest(unittest.TestCase):
                     self.assertEqual(self.client.get(path + "1/download").data, b"second")
                 if "name" in data:
                     self.assertIn("Изменено", self.client.get(path + "data").json["html"])
-        self.post("/admin/enterprises/1/delete")
+        for parent in db.metadata.tables.values():
+            children = [table for table in db.metadata.tables.values()
+                        if any(fk.column is parent.c.id for fk in table.foreign_keys)]
+            if not children:
+                continue
+            with self.subTest(deleting=parent.name):
+                result = self.post(f"/admin/{parent.name}/1/delete?fragment=1")
+                self.assertEqual(result.status_code, 422)
+                html = result.get_data(as_text=True)
+                for child in children:
+                    self.assertEqual(html.count(f'href="/admin/{child.name}/1/edit"'), 1)
+                if parent.name == "measurement_units":
+                    self.assertIn(LABELS["thermal_power_unit_id"], html)
+                    self.assertIn(LABELS["electrical_power_unit_id"], html)
+        blocked = self.post("/admin/enterprises/1/delete")
+        self.assertIn(b'href="/admin/boiler_houses/1/edit"', blocked.data)
         self.assertEqual(db.session.scalar(sa.select(db.metadata.tables["enterprises"].c.id)), 1)
         for table in reversed(db.metadata.sorted_tables):
             path = f"/admin/{table.name}/1/delete"
@@ -152,11 +167,34 @@ class AdminTest(unittest.TestCase):
         blocked = self.post(delete)
         self.assertEqual(blocked.status_code, 422)
         self.assertIn(b'role="alert"', blocked.data)
+        self.assertIn(b'href="/admin/meter_models/1/edit"', blocked.data)
+        self.assertIn(b'Model', blocked.data)
         self.assertEqual(self.post("/admin/meter_models/1/delete?fragment=1").status_code, 200)
         self.assertEqual(self.post(delete).json, {"message": "Запись удалена."})
         self.assertEqual(self.client.get(path + "data").json["total"], 0)
         with self.client.session_transaction() as session:
             self.assertNotIn("_flashes", session)
+
+    def test_paged_deletion_references(self):
+        self.post("/admin/meter_types/new", name="Тип 1")
+        self.post("/admin/meter_types/new", name="Тип 2")
+        models = db.metadata.tables["meter_models"]
+        db.session.execute(models.insert(), [
+            {"id": i, "brand": f"<Модель {i}>", "meter_type_id": 1 if i <= 52 else 2}
+            for i in range(1, 54)
+        ])
+        db.session.commit()
+        page = self.post("/admin/meter_types/1/delete?fragment=1").get_data(as_text=True)
+        self.assertEqual(page.count('data-reference="meter_models"'), 50)
+        self.assertIn("&lt;Модель 1&gt;", page)
+        path = re.search(r'data-more-references="([^"]+)"', page)[1]
+        more = self.client.get(path).get_data(as_text=True)
+        self.assertIn('href="/admin/meter_models/51/edit"', more)
+        self.assertIn('href="/admin/meter_models/52/edit"', more)
+        self.assertNotIn('href="/admin/meter_models/53/edit"', more)
+        self.assertNotIn('data-more-references', more)
+        self.assertEqual(self.client.get(path.replace("meter_models", "pumps")).status_code, 404)
+        self.assertEqual(self.client.get(path, environ_overrides={"REMOTE_ADDR": "192.0.2.1"}).status_code, 403)
 
     def test_related_records(self):
         page = self.client.get("/admin/meters/new")

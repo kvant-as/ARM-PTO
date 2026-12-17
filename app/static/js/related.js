@@ -1,5 +1,23 @@
 let dialogNumber = 0;
 
+document.addEventListener("click", async event => {
+    const button = event.target.closest("[data-more-references]");
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    try {
+        const response = await fetch(button.dataset.moreReferences);
+        if (!response.ok) throw new Error();
+        const html = await response.text();
+        const previous = button.previousElementSibling;
+        button.insertAdjacentHTML("beforebegin", html);
+        button.remove();
+        previous.nextElementSibling?.focus({preventScroll: true});
+    } catch {
+        button.disabled = false;
+        button.textContent = "Не удалось загрузить. Повторить";
+    }
+});
+
 function fragmentUrl(href) {
     const url = new URL(href);
     url.searchParams.set("fragment", "1");
@@ -46,14 +64,16 @@ function setupEditor(root, url, cancel, saved) {
             const response = await fetch(url, {method: "POST", body, redirect: "error"});
             if (response.status === 404 || ([400, 409].includes(response.status) &&
                 response.headers.get("content-type")?.includes("application/json"))) {
-                const message = response.status === 404 ? "Запись не найдена. Закройте форму и обновите данные."
-                    : (await response.json()).message;
+                const result = response.status === 404 ? {message: "Запись не найдена. Закройте форму и обновите данные."}
+                    : await response.json();
                 const error = root.querySelector("[role=alert]") || document.createElement("p");
                 error.setAttribute("role", "alert");
                 error.className = "error";
-                error.textContent = message;
+                error.textContent = result.message;
+                root.querySelector(".delete-references")?.remove();
                 form.before(error);
-                error.scrollIntoView({block: "nearest"});
+                if (result.references) error.insertAdjacentHTML("afterend", result.references);
+                error.scrollIntoView({block: "start"});
                 return;
             }
             if (response.status === 422) {

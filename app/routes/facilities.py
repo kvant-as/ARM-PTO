@@ -9,14 +9,15 @@ from sqlalchemy.orm import aliased
 
 from app.extensions import db
 from app.models import (
-    Agency, BoilerHouse, BoilerModel, BoilerType, BoilerUnit, BurnerModel,
-    Enterprise, MeasurementUnit, Territory,
+    Agency, BoilerFlush, BoilerFuel, BoilerHouse, BoilerModel, BoilerPerformanceTest,
+    BoilerType, BoilerUnit, BurnerModel, Enterprise, MeasurementUnit, Territory,
 )
 from app.routes.admin import (
     display, field_type, is_local_request, normalized_text, parse_value, private_response, search_options,
 )
 from app.routes.admin_labels import LABELS, TITLES
 from app.routes.duplicates import confirmation_required, object_matches
+from app.routes.references import deletion_references
 
 
 facilities_bp = Blueprint("facilities", __name__, url_prefix="/facilities")
@@ -43,6 +44,15 @@ UNIT_LABELS = {
     **LABELS, "boiler_model_id": "Марка", "boiler_type_id": "Тип", "burner_id": "Горелка",
     "thermal_power_unit_id": "Единица тепловой мощности",
     "electrical_power_unit_id": "Единица электрической мощности",
+}
+DETAIL_TABLES = {
+    "fuels": BoilerFuel.__table__,
+    "tests": BoilerPerformanceTest.__table__,
+    "flushes": BoilerFlush.__table__,
+}
+DETAIL_COLUMNS = {
+    key: [c for c in table.c if c.name not in ("id", "boiler_unit_id")]
+    for key, table in DETAIL_TABLES.items()
 }
 
 
@@ -113,7 +123,10 @@ def enterprise_tree(show_all=False, query="", offset=0, limit=PAGE_SIZE, sort=""
 
 @facilities_bp.get("/")
 def index():
-    return render_template("facilities/index.html", house_fields=HOUSE_FIELDS, **enterprise_tree())
+    return render_template(
+        "facilities/index.html", house_fields=HOUSE_FIELDS, detail_columns=DETAIL_COLUMNS,
+        labels=LABELS, titles=TITLES, field_type=field_type, **enterprise_tree(),
+    )
 
 
 @facilities_bp.get("/enterprises")
@@ -176,6 +189,33 @@ def general(house_id):
     return render_template("facilities/general.html", info=info, house=house, version=house_version(house))
 
 
+def detail_query(key):
+    table = DETAIL_TABLES[key]
+    stmt = sa.select(table)
+    for column in DETAIL_COLUMNS[key]:
+        if column.foreign_keys:
+            target = next(iter(column.foreign_keys)).column.table
+            if "name" in target.c:
+                stmt = stmt.outerjoin(target, column == target.c.id).add_columns(
+                    target.c.name.label(column.name + "_label"))
+        if isinstance(column.type, sa.DateTime):
+            stmt = stmt.order_by(column.desc())
+    return stmt.order_by(table.c.id)
+
+
+def unit_details(unit_ids):
+    # Fetch each section once for the house. Never load document contents here.
+    result = {}
+    for key, table in DETAIL_TABLES.items():
+        groups = result[key] = defaultdict(list)
+        if not unit_ids:
+            continue
+        stmt = detail_query(key).where(table.c.boiler_unit_id.in_(unit_ids))
+        for row in db.session.execute(stmt).mappings():
+            groups[row.boiler_unit_id].append(row)
+    return result
+
+
 @facilities_bp.get("/boiler-houses/<int(signed=True):house_id>/units")
 def units(house_id):
     if not -(2**31) <= house_id < 2**31:
@@ -203,12 +243,13 @@ def units(house_id):
         abort(404)
     return render_template(
         "facilities/units.html", units=rows, house_id=house_id, columns=UNIT_COLUMNS,
+        details=unit_details([row.id for row in rows]), detail_columns=DETAIL_COLUMNS, detail_tables=DETAIL_TABLES,
         labels=UNIT_LABELS, titles=TITLES, field_type=field_type, unit_version=unit_version,
     )
 
 
-def unit_version(row):
-    values = tuple(row[c.name] for c in BoilerUnit.__table__.columns)
+def unit_version(row, table=BoilerUnit.__table__):
+    values = tuple(row[c.name] for c in table.columns)
     return sha256(repr(values).encode()).hexdigest()
 
 
@@ -226,6 +267,81 @@ def current_unit(house_id, unit_id, version=None):
     return unit
 
 
+def unit_value(column, data):
+    value = parse_value(column, data)
+    if column.foreign_keys and value is not None:
+        target = next(iter(column.foreign_keys)).column
+        if db.session.scalar(sa.select(target).where(target == value)) is None:
+            raise ValueError("запись не найдена, выберите другую")
+    return value
+
+
+def current_detail(unit_id, key, detail_id, version):
+    if key not in DETAIL_TABLES or not -(2**31) <= detail_id < 2**31:
+        abort(404)
+    table = DETAIL_TABLES[key]
+    stmt = sa.select(table).with_for_update() if request.method == "POST" else detail_query(key)
+    row = db.session.execute(stmt.where(
+        table.c.boiler_unit_id == unit_id, table.c.id == detail_id,
+    )).mappings().one_or_none()
+    if row is None:
+        abort(404)
+    if request.method == "POST" and version != unit_version(row, table):
+        abort(409, f"{TITLES[table.name]} — запись № {detail_id} изменилась. Обновите данные.")
+    return row
+
+
+def prepare_details(unit, records):
+    if not isinstance(records, list):
+        abort(400)
+    pending = defaultdict(list)
+    seen = set()
+    fuels = {}
+    for index, record in enumerate(records):
+        if not isinstance(record, dict) or not all(isinstance(v, str) for v in record.values()):
+            abort(400)
+        key = record.get("kind")
+        if key not in DETAIL_TABLES:
+            abort(400)
+        values = {"boiler_unit_id": unit.id}
+        if record.get("id"):
+            try:
+                detail_id = int(record["id"])
+            except ValueError:
+                abort(400)
+            if unit.id is None or (key, detail_id) in seen:
+                abort(400)
+            seen.add((key, detail_id))
+            values.update(current_detail(unit.id, key, detail_id, record.get("version")))
+        try:
+            for column in DETAIL_COLUMNS[key]:
+                name = column.name
+                if name in values and name not in record:
+                    continue
+                value = unit_value(column, record)
+                if isinstance(column.type, sa.DateTime) and name in values and len(record[name]) == 10:
+                    # The editor changes the date only. Keep the recorded time.
+                    value = values[name].replace(year=value.year, month=value.month, day=value.day)
+                values[name] = value
+        except ValueError as exc:
+            return None, {"detail_index": index, "field": column.name, "message": f"{LABELS[column.name]} — {exc}."}
+        if key == "fuels":
+            identity = (values["fuel_type_id"], values["is_primary"])
+            if identity in fuels:
+                return None, {"detail_index": index, "field": "fuel_type_id",
+                              "message": "Такой вид топлива с тем же признаком уже добавлен."}
+            fuels[identity] = index
+        pending[key].append(values)
+    if fuels and unit.id is not None:
+        stmt = sa.select(BoilerFuel).where(BoilerFuel.boiler_unit_id == unit.id)
+        for fuel in db.session.scalars(stmt):
+            identity = (fuel.fuel_type_id, fuel.is_primary)
+            if ("fuels", fuel.id) not in seen and identity in fuels:
+                return None, {"detail_index": fuels[identity], "field": "fuel_type_id",
+                              "message": f"Такое топливо с тем же признаком уже есть в записи № {fuel.id}."}
+    return pending, None
+
+
 def prepare_units(house_id, changes):
     # Validate the whole batch before changing any objects in the session.
     pending = []
@@ -235,7 +351,10 @@ def prepare_units(house_id, changes):
             data = json.loads(raw)
         except ValueError:
             abort(400)
-        if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
+        if not isinstance(data, dict):
+            abort(400)
+        records = data.pop("details", [])
+        if not all(isinstance(v, str) for v in data.values()):
             abort(400)
         key = data.get("id")
         if key:
@@ -255,16 +374,36 @@ def prepare_units(house_id, changes):
             if key and (name not in data or data[name] == display(getattr(unit, name))):
                 continue
             try:
-                value = parse_value(column, data)
-                if column.foreign_keys and value is not None:
-                    target = next(iter(column.foreign_keys)).column
-                    if db.session.scalar(sa.select(target).where(target == value)) is None:
-                        raise ValueError("запись не найдена, выберите другую")
-                values[name] = value
+                values[name] = unit_value(column, data)
             except ValueError as exc:
                 return [], {"unit_index": index, "field": name, "message": f"{UNIT_LABELS[name]} — {exc}."}
-        pending.append((unit, values))
+        details, error = prepare_details(unit, records)
+        if error:
+            return [], {"unit_index": index, **error}
+        pending.append((unit, values, details))
     return pending, None
+
+
+@facilities_bp.route("/boiler-houses/<int(signed=True):house_id>/units/<int(signed=True):unit_id>/"
+                     "<key>/<int(signed=True):detail_id>/delete", methods=["GET", "POST"])
+def delete_detail(house_id, unit_id, key, detail_id):
+    unit = current_unit(house_id, unit_id, request.form.get("unit_version"))
+    record = current_detail(unit_id, key, detail_id, request.form.get("version"))
+    table = DETAIL_TABLES[key]
+    if request.method == "POST":
+        try:
+            db.session.execute(table.delete().where(table.c.id == detail_id, table.c.boiler_unit_id == unit_id))
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            return {"message": "Удаление невозможно. У записи есть связанные данные.",
+                    "references": deletion_references(table, detail_id)}, 409
+        return {"message": "Запись удалена."}
+    return render_template(
+        "facilities/unit_delete.html", house=db.session.get(BoilerHouse, house_id), row=unit,
+        model=db.session.get(BoilerModel, unit.boiler_model_id), detail=record, kind=key,
+        version=unit_version(record, table), parent_version=unit_version(vars(unit)),
+    )
 
 
 @facilities_bp.route("/boiler-houses/<int(signed=True):house_id>/units/<int(signed=True):unit_id>/delete",
@@ -277,7 +416,8 @@ def delete_unit(house_id, unit_id):
             db.session.commit()
         except IntegrityError:
             db.session.rollback()
-            return {"message": "Удаление невозможно. У котлоагрегата есть связанные записи."}, 409
+            return {"message": "Удаление невозможно. У котлоагрегата есть связанные записи.",
+                    "references": deletion_references(BoilerUnit.__table__, unit_id)}, 409
         return {"message": "Котлоагрегат удалён."}
     model = db.session.get(BoilerModel, unit.boiler_model_id)
     return render_template("facilities/unit_delete.html", house=db.session.get(BoilerHouse, house_id),
@@ -328,14 +468,20 @@ def save_house(enterprise_id=None, house_id=None):
     if error:
         return error, 422
     matches = object_matches(BoilerHouse.__table__, [{**vars(house), **values}]) if values else []
-    matches.extend(object_matches(BoilerUnit.__table__, [{**vars(unit), **fields} for unit, fields in pending]))
+    matches.extend(object_matches(BoilerUnit.__table__, [
+        {**vars(unit), **fields} for unit, fields, _ in pending if fields
+    ]))
+    for unit, _, details in pending:
+        for key, records in details.items():
+            if unit.id is not None or len(records) > 1:
+                matches.extend(object_matches(DETAIL_TABLES[key], records))
     confirmation = confirmation_required(matches)
     if confirmation:
         return {
             "duplicate_confirmation": confirmation,
             "comparison": render_template("duplicates.html", matches=matches),
         }, 409
-    for unit, fields in pending:
+    for unit, fields, _ in pending:
         for key, value in fields.items():
             setattr(unit, key, value)
         db.session.add(unit)
@@ -344,9 +490,22 @@ def save_house(enterprise_id=None, house_id=None):
     db.session.add(house)
     try:
         db.session.flush()
+        for unit, _, details in pending:
+            for key, records in details.items():
+                table = DETAIL_TABLES[key]
+                additions = []
+                for record in records:
+                    if "id" in record:
+                        stmt = table.update().where(table.c.id == record["id"], table.c.boiler_unit_id == unit.id)
+                        db.session.execute(stmt.values({c.name: record[c.name] for c in DETAIL_COLUMNS[key]}))
+                    else:
+                        additions.append({**record, "boiler_unit_id": unit.id})
+                if additions:
+                    db.session.execute(table.insert(), additions)
         result = {
             "url": url_for("facilities.general", house_id=house.id),
             "units_url": url_for("facilities.units", house_id=house.id),
+            "saved_unit_ids": [unit.id for unit, _, _ in pending],
             "name": house.name,
             "message": "Котельная добавлена." if house_id is None else "Изменения сохранены.",
         }
@@ -370,7 +529,8 @@ def delete_house(house_id):
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
-        return {"message": "Удаление невозможно. У котельной есть связанные записи."}, 409
+        return {"message": "Удаление невозможно. У котельной есть связанные записи.",
+                "references": deletion_references(BoilerHouse.__table__, house_id)}, 409
     return {
         "message": "Котельная удалена.",
         "url": url_for("facilities.enterprise_general", enterprise_id=enterprise_id),

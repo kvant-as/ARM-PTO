@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "ui.html" import search %}
+{% from "facilities/unit_cells.html" import edit_toggle %}
 {% block title %}Технологические объекты · АРМ ПТО{% endblock %}
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/facilities.css') }}">
@@ -83,14 +84,17 @@
                     <div id="units-info"></div>
                     <div class="units-toolbar">
                         <span id="units-hint" role="status"></span>
-                        <button id="add-unit" type="button" class="button" disabled>{{ icon('plus', 17) }}Добавить котлоагрегат</button>
+                        <div class="unit-tools">
+                            {{ edit_toggle('units-info', 'Редактировать котлоагрегаты') }}
+                            <button id="add-unit" type="button" class="button" disabled>{{ icon('plus', 17) }}Добавить котлоагрегат</button>
+                        </div>
                     </div>
                 </div>
                 <div id="units-divider" role="separator" aria-orientation="horizontal" tabindex="0"
-                     aria-controls="units-top" aria-label="Высота таблицы котлоагрегатов"
+                     aria-controls="units-top units-bottom" aria-label="Высота таблицы котлоагрегатов"
                      title="Перетащите для изменения высоты. Двойной щелчок вернёт исходную высоту."
                      aria-valuemin="0" aria-valuemax="100" aria-valuenow="60"></div>
-                <div id="units-bottom"></div>
+                {% include "facilities/unit_details.html" %}
                 {% else %}
                 <p class="empty">{{ icon('document', 28) }}Данные раздела пока недоступны</p>
                 {% endif %}
@@ -99,6 +103,20 @@
         </div>
     </section>
 </div>
+<dialog id="blocked-house-dialog" class="house-dialog" closedby="any" aria-labelledby="blocked-title">
+    <form method="dialog">
+        <div class="dialog-heading">
+            <span class="mini danger">{{ icon('trash', 24) }}</span>
+            <div>
+                <h2 id="blocked-title">Не удалось удалить котельную</h2>
+                <p></p>
+            </div>
+            <button type="submit" class="dismiss" aria-label="Закрыть">{{ icon('close', 18) }}</button>
+        </div>
+        <div class="blocked-records"></div>
+        <div class="dialog-actions"><button type="submit" class="button cancel">Закрыть</button></div>
+    </form>
+</dialog>
 {% for action, symbol, heading, warning, label in [
     ('duplicate', 'list', 'Найдены похожие записи', 'Сохраните изменения, только если это разные объекты.', 'Всё равно сохранить'),
     ('save', 'save', 'Сохранить изменения?', 'Проверьте значения перед сохранением.', 'Сохранить'),

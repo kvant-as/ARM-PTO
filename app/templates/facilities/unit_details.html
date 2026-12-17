@@ -1,0 +1,43 @@
+{% from "facilities/unit_cells.html" import detail_row with context %}
+{% set sections = [
+    ('fuels', 'Используемые виды топлива', 'Добавить вид топлива', 'Виды топлива не указаны'),
+    ('tests', 'Проведенные РНИ', 'Добавить РНИ', 'Нет сведений о проведённых РНИ'),
+    ('flushes', 'Промывки котлоагрегата', 'Добавить промывку', 'Нет сведений о промывках')
+] %}
+<div id="units-bottom">
+    {% for key, label, action, empty in sections %}
+    <div id="panel-{{ key }}" class="unit-details" role="tabpanel" aria-labelledby="tab-{{ key }}"
+         tabindex="0" {% if not loop.first %}hidden{% endif %}>
+        <table class="boiler-units" aria-label="{{ label }}">
+            <colgroup>
+                {% for c in detail_columns[key] %}<col class="col-{{ c.name }}">{% endfor %}
+                <col class="unit-buttons">
+            </colgroup>
+            <thead><tr>
+                {% for c in detail_columns[key] %}<th scope="col">{{ labels[c.name] }}</th>{% endfor %}
+                <th scope="col" class="unit-actions" aria-label="Удаление">{{ icon('trash', 16) }}</th>
+            </tr></thead>
+        </table>
+        <p class="empty" role="status" data-empty="{{ empty }}">Выберите котлоагрегат</p>
+        <template>{{ detail_row(key, {}) }}</template>
+    </div>
+    {% endfor %}
+    <div class="units-toolbar">
+        <div class="detail-tabs" role="tablist" aria-label="Сведения о котлоагрегате">
+            {% for key, label, action, empty in sections %}
+            <button type="button" role="tab" id="tab-{{ key }}" aria-controls="panel-{{ key }}"
+                    aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}">
+                {{ label }}
+            </button>
+            {% endfor %}
+        </div>
+        <div class="unit-tools">
+            {{ edit_toggle('panel-fuels panel-tests panel-flushes', 'Редактировать сведения о котлоагрегате') }}
+            {% for key, label, action, empty in sections %}
+            <button type="button" class="button" data-add-detail="{{ key }}" disabled {% if not loop.first %}hidden{% endif %}>
+                {{ icon('plus', 17) }}{{ action }}
+            </button>
+            {% endfor %}
+        </div>
+    </div>
+</div>
