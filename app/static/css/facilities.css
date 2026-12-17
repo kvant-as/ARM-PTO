@@ -321,17 +321,17 @@ dialog.house-dialog {
 .dialog-details dd { margin: 3px 0 0; font-weight: 550 }
 .dialog-actions { justify-content: flex-end }
 .dialog-actions .cancel { background: var(--panel); color: var(--ink) }
-#save-house-dialog { width: min(740px, 94%) }
-#save-house-dialog form {
+:is(#save-house-dialog, #duplicate-house-dialog) { width: min(740px, 94%) }
+:is(#save-house-dialog, #duplicate-house-dialog) form {
     display: flex;
     flex-direction: column;
     max-height: calc(86dvh / var(--ui-scale) - 48px);
     gap: 16px;
 }
-#save-details { margin: 0; padding: 0; border: 0; background: none; gap: 8px 18px }
-#save-details div:last-child { padding: 0; border: 0 }
-#save-details :is(dt, dd) { display: inline; margin-right: 6px; font-size: 14px }
-#save-preview {
+:is(#save-details, #duplicate-details) { margin: 0; padding: 0; border: 0; background: none; gap: 8px 18px }
+:is(#save-details, #duplicate-details) div:last-child { padding: 0; border: 0 }
+:is(#save-details, #duplicate-details) :is(dt, dd) { display: inline; margin-right: 6px; font-size: 14px }
+#save-preview, #duplicate-comparison {
     overflow: auto;
     min-height: 100px;
     background: var(--panel);
@@ -340,8 +340,8 @@ dialog.house-dialog {
     scrollbar-width: thin;
     scrollbar-color: var(--subtle) transparent;
 }
-#save-preview::-webkit-scrollbar { display: block; width: 8px }
-#save-preview::-webkit-scrollbar-thumb { background: var(--subtle); border-radius: 8px }
+:is(#save-preview, #duplicate-comparison)::-webkit-scrollbar { display: block; width: 8px }
+:is(#save-preview, #duplicate-comparison)::-webkit-scrollbar-thumb { background: var(--subtle); border-radius: 8px }
 #save-preview table { table-layout: fixed; font-size: 14px }
 #save-preview :is(th, td) { padding: 10px 12px; vertical-align: top; overflow-wrap: anywhere }
 #save-preview thead { position: sticky; top: 0 }
@@ -352,7 +352,8 @@ dialog.house-dialog {
 #save-preview td:last-child { font-weight: 600 }
 @container page (width < 560px) {
     #save-preview :is(th, td) { padding: 8px 6px; font-size: 13px }
-    #save-house-dialog form { gap: 10px }
+    :is(#save-house-dialog, #duplicate-house-dialog) form { gap: 10px }
+    #duplicate-house-dialog .dialog-actions { flex-direction: column-reverse; align-items: stretch }
 }
 @container page (max-width: 440px) {
     .dialog-heading { gap: 8px }

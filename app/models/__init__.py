@@ -1,3 +1,5 @@
+from app.extensions import db
+
 from .agency import Agency
 from .boiler_flush import BoilerFlush
 from .boiler_fuel import BoilerFuel
@@ -10,6 +12,7 @@ from .burner_model import BurnerModel
 from .combustion_controller import CombustionControllerModel
 from .deaerator import DeaeratorModel
 from .document import Document
+from .duplicate_keys import register_unique_indexes
 from .economizer import EconomizerModel
 from .energy_resource_type import EnergyResourceType
 from .energy_type import EnergyType
@@ -31,6 +34,8 @@ from .reagent import Reagent
 from .territory import Territory
 from .water_heater import WaterHeaterModel
 from .water_treatment import WaterTreatmentSystemModel
+
+register_unique_indexes(db.metadata)
 
 __all__ = [
     "Agency",

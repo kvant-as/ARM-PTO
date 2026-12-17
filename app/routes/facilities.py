@@ -16,6 +16,7 @@ from app.routes.admin import (
     display, field_type, is_local_request, normalized_text, parse_value, private_response, search_options,
 )
 from app.routes.admin_labels import LABELS, TITLES
+from app.routes.duplicates import confirmation_required, object_matches
 
 
 facilities_bp = Blueprint("facilities", __name__, url_prefix="/facilities")
@@ -228,6 +229,7 @@ def current_unit(house_id, unit_id, version=None):
 def prepare_units(house_id, changes):
     # Validate the whole batch before changing any objects in the session.
     pending = []
+    seen = set()
     for index, raw in enumerate(changes):
         try:
             data = json.loads(raw)
@@ -241,6 +243,9 @@ def prepare_units(house_id, changes):
                 unit_id = int(key)
             except ValueError:
                 abort(400)
+            if unit_id in seen:
+                abort(400)
+            seen.add(unit_id)
             unit = current_unit(house_id, unit_id, data.get("version"))
         else:
             unit = BoilerUnit(boiler_house_id=house_id)
@@ -322,6 +327,14 @@ def save_house(enterprise_id=None, house_id=None):
     pending, error = prepare_units(house_id, changes)
     if error:
         return error, 422
+    matches = object_matches(BoilerHouse.__table__, [{**vars(house), **values}]) if values else []
+    matches.extend(object_matches(BoilerUnit.__table__, [{**vars(unit), **fields} for unit, fields in pending]))
+    confirmation = confirmation_required(matches)
+    if confirmation:
+        return {
+            "duplicate_confirmation": confirmation,
+            "comparison": render_template("duplicates.html", matches=matches),
+        }, 409
     for unit, fields in pending:
         for key, value in fields.items():
             setattr(unit, key, value)

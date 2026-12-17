@@ -100,6 +100,7 @@
     </section>
 </div>
 {% for action, symbol, heading, warning, label in [
+    ('duplicate', 'list', 'Найдены похожие записи', 'Сохраните изменения, только если это разные объекты.', 'Всё равно сохранить'),
     ('save', 'save', 'Сохранить изменения?', 'Проверьте значения перед сохранением.', 'Сохранить'),
     ('delete', 'trash', 'Удалить котельную?', 'Это действие нельзя отменить.', 'Удалить'),
     ('refresh', 'refresh', 'Обновить данные?', 'Несохранённые изменения будут потеряны.', 'Обновить'),
@@ -122,7 +123,9 @@
             <div><dt>Код</dt><dd id="{{ action }}-code"></dd></div>
             <div><dt>Предприятие</dt><dd id="{{ action }}-enterprise"></dd></div>
         </dl>
-        {% if action == 'save' %}
+        {% if action == 'duplicate' %}
+        <div id="duplicate-comparison" tabindex="0"></div>
+        {% elif action == 'save' %}
         <div id="save-preview" tabindex="0">
             <table aria-label="Изменения перед сохранением" data-labels='{{ house_fields|tojson }}'>
                 <thead><tr><th scope="col">Поле</th><th scope="col">Было</th><th scope="col">Станет</th></tr></thead>
@@ -130,7 +133,7 @@
         </div>
         {% endif %}
         <div class="dialog-actions">
-            <button type="submit" class="button cancel" autofocus>{{ 'Остаться' if action == 'leave' else 'Отмена' }}</button>
+            <button type="submit" class="button cancel" autofocus>{{ 'Остаться' if action == 'leave' else 'Вернуться к редактированию' if action == 'duplicate' else 'Отмена' }}</button>
             <button type="button" class="button {{ 'remove' if action == 'delete' else 'primary' }}">{{ icon(symbol, 17) }}{{ label }}</button>
         </div>
     </form>

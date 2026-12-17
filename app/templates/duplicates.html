@@ -1,0 +1,17 @@
+{% for match in matches %}
+<section class="duplicate-match">
+    <h3>{{ match.section }} · {{ match.reason }}</h3>
+    <table>
+        <thead><tr>
+            <th scope="col">Поле</th>
+            <th scope="col">{{ match.other }}</th>
+            <th scope="col">{{ match.current }}</th>
+        </tr></thead>
+        <tbody>
+            {% for label, other, current in match.fields %}
+            <tr><td>{{ label }}</td><td>{{ other }}</td><td>{{ current }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</section>
+{% endfor %}

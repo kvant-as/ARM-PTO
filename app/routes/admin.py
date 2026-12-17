@@ -13,6 +13,7 @@ from sqlalchemy.exc import DataError, IntegrityError
 
 from app.extensions import db
 from app.routes.admin_labels import LABELS, TABLES, TITLES, field_placeholder, form_sections
+from app.routes.duplicates import catalog_conflict, confirmation_required, object_matches
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 LOCAL = {"127.0.0.1", "::1"}
@@ -301,6 +302,8 @@ def edit(name, key=None):
     row = get_row(table, key) if key is not None else {}
     columns = [c for c in table.c if not c.primary_key or (not row and c.autoincrement is False)]
     errors = {}
+    matches = []
+    confirmation = None
     if request.method == "POST":
         values = {}
         for c in columns:
@@ -316,6 +319,12 @@ def edit(name, key=None):
             except ValueError as exc:
                 errors[c.name] = str(exc)
         if not errors:
+            conflict = catalog_conflict(table, row, values)
+            if conflict:
+                errors["form"] = conflict
+            matches = object_matches(table, [{**row, **values, "id": row.get("id")}])
+            confirmation = confirmation_required(matches)
+        if not errors and not confirmation:
             try:
                 if values:
                     statement = table.update().where(table.c.id == row["id"]) if row else table.insert()
@@ -333,7 +342,8 @@ def edit(name, key=None):
                 return redirect(url_for("admin.records", name=name))
             except (IntegrityError, DataError):
                 db.session.rollback()
-                errors["form"] = "Проверьте уникальность кода, связанные записи и значения полей."
+                errors["form"] = (catalog_conflict(table, row, values) or
+                                  "Проверьте уникальность кода, связанные записи и значения полей.")
     choices = {}
     for c in columns:
         if isinstance(c.type, sa.Boolean):
@@ -344,7 +354,8 @@ def edit(name, key=None):
             choices[c.name] = selected_option(target, value) if value is not None else []
     return render_template("admin/edit.html", name=name, columns=columns, row=row, related=related,
                            sections=form_sections(name, columns), has_relations=any(c.foreign_keys for c in columns),
-                           fragment=fragment, choices=choices, errors=errors), 422 if errors else 200
+                           fragment=fragment, choices=choices, errors=errors, matches=matches,
+                           confirmation=confirmation), 422 if errors or confirmation else 200
 
 
 @admin_bp.route("/<name>/<key>/delete", methods=["GET", "POST"])

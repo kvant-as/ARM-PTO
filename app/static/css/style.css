@@ -446,6 +446,23 @@ main:has(.single), dialog:has(.single) { max-width: 560px }
 .editor h1, .editor h2 { font-size: clamp(21px, 2cqw, 26px); line-height: 1.2; letter-spacing: -.03em }
 .editor-head p { font-size: 14px; color: var(--muted); margin-top: 3px }
 .editor-note { color: var(--muted); font-size: 14px; margin-top: var(--gap) }
+.duplicate-review { margin-top: var(--gap) }
+.duplicate-review p { font-weight: 600; margin-bottom: 12px }
+.duplicate-match { overflow-wrap: anywhere }
+.duplicate-match h3 {
+    margin: 0;
+    padding: 12px;
+    background: var(--hover);
+    color: var(--accent);
+    font-size: 15px;
+}
+.duplicate-match table { table-layout: fixed; font-size: 14px }
+.duplicate-match :is(th, td) { padding: 9px 12px; vertical-align: top }
+.duplicate-match td:first-child { color: var(--muted) }
+.duplicate-match td:last-child { font-weight: 600 }
+@container page (width < 560px) {
+    .duplicate-match :is(th, td) { padding: 8px 5px; font-size: 13px }
+}
 .editor-body { margin-top: 26px }
 .editor fieldset { min-width: 0; padding: 0; border: 0; margin: 0 }
 .editor fieldset + fieldset { margin-top: 26px }

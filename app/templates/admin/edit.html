@@ -20,6 +20,13 @@
     {% if errors %}<p class="error" role="alert">{{ errors.get('form', 'Исправьте отмеченные поля.') }}</p>{% endif %}
     <form method="post" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if confirmation %}
+        <div class="duplicate-review" role="alert">
+            <p>Найдены похожие записи. Проверьте данные перед сохранением.</p>
+            {% include "duplicates.html" %}
+            <input type="hidden" name="duplicate_confirmation" value="{{ confirmation }}">
+        </div>
+        {% endif %}
         <div class="editor-body">
         {% for title, fields in sections.items() %}
             <fieldset>
@@ -39,7 +46,7 @@
             {% else %}
             <a class="button cancel" href="{{ url_for('admin.records', name=name) }}">Отмена</a>
             {% endif %}
-            <button class="button primary glass">{{ icon('check', 18) }}Сохранить</button>
+            <button class="button primary glass">{{ icon('check', 18) }}{{ 'Всё равно сохранить' if confirmation else 'Сохранить' }}</button>
         </div>
     </form>
 </div>

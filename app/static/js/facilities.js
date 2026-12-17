@@ -467,6 +467,17 @@ async function writeHouse(form, save) {
         const response = await fetch(deleting ? form.dataset.delete : form.action, {method: "POST", body: data});
         const result = await response.json().catch(() => ({}));
         if (!response.ok) {
+            if (save && response.status === 409 && result.duplicate_confirmation) {
+                notifyAction();
+                const comparison = document.querySelector("#duplicate-comparison");
+                comparison.innerHTML = result.comparison;
+                confirmHouseAction("duplicate", form, () => {
+                    data.set("duplicate_confirmation", result.duplicate_confirmation);
+                    writeHouse(form, save);
+                });
+                comparison.scrollTop = 0;
+                return;
+            }
             const row = changedRows[result.unit_index];
             if (row) {
                 showUnitError(row, result.field);
