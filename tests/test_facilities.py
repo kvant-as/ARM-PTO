@@ -253,6 +253,28 @@ class FacilitiesTest(unittest.TestCase):
         self.assertIsNotNone(db.session.get(BoilerHouse, 12))
         self.assertIsNotNone(db.session.get(Pump, 1))
 
+    def test_enterprise_sort(self):
+        for key, name in enumerate(("Янтарь", "Ёлка", "  альфа ", "Завод", " "), 1):
+            self.enterprise(key, name)
+            db.session.add(BoilerHouse(id=key, enterprise_id=key, name="Котельная"))
+        self.enterprise(6, "Бета")
+        db.session.commit()
+
+        def ids(html):
+            return [int(key) for key in re.findall(r'data-enterprise="(\d+)"', html)]
+
+        url = "/facilities/enterprises"
+        page = self.client.get("/facilities/").get_data(as_text=True)
+        self.assertIn('id="sort-enterprises"', page)
+        self.assertEqual(ids(page), [1, 2, 3, 4, 5])
+        self.assertEqual(ids(self.client.get(url).json["html"]), [1, 2, 3, 4, 5])
+        self.assertEqual(ids(self.client.get(url + "?sort=asc").json["html"]), [3, 2, 4, 1, 5])
+        self.assertEqual(ids(self.client.get(url + "?sort=desc").json["html"]), [1, 4, 2, 3, 5])
+        self.assertEqual(ids(self.client.get(url + "?sort=asc&all=1").json["html"]), [3, 6, 2, 4, 1, 5])
+        filtered = self.client.get(url, query_string={"sort": "desc", "q": "Котельная"})
+        self.assertEqual(ids(filtered.json["html"]), [1, 4, 2, 3, 5])
+        self.assertEqual(self.client.get(url + "?sort=invalid").status_code, 400)
+
     def test_pagination_with_equal_names(self):
         self.enterprise(0, "Без котельной")
         for key in range(1, PAGE_SIZE + 2):
@@ -267,4 +289,10 @@ class FacilitiesTest(unittest.TestCase):
         self.assertEqual(last["html"].count("data-enterprise="), 1)
         self.assertIn(f'data-enterprise="{PAGE_SIZE + 1}"', last["html"])
         self.assertIn(f'Предприятие · № {PAGE_SIZE + 1}', last["html"])
+        self.enterprise(PAGE_SIZE + 2, "Альфа")
+        db.session.commit()
+        for sort, last_id in (("asc", PAGE_SIZE + 1), ("desc", PAGE_SIZE + 2)):
+            params = {"sort": sort, "offset": PAGE_SIZE + 1, "all": 1}
+            last = self.client.get(url, query_string=params).json
+            self.assertIn(f'data-enterprise="{last_id}"', last["html"])
         self.assertEqual(self.client.get(url + "?offset=-1").status_code, 400)

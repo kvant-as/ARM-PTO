@@ -20,7 +20,21 @@
 }
 .facilities aside, .facility-content { display: flex; flex-direction: column; min-width: 0 }
 .enterprise-filters { padding: 20px; display: grid; gap: 14px; border-bottom: 1px solid var(--line) }
-.enterprise-filters h2, .enterprise-switch { display: flex; align-items: center; justify-content: space-between }
+.enterprise-heading, .enterprise-switch { display: flex; align-items: center; justify-content: space-between }
+.enterprise-heading h2 { display: flex; align-items: center; gap: 8px }
+#sort-enterprises {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 34px;
+    border-radius: var(--pill);
+    background: var(--control);
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 600;
+}
+#sort-enterprises:hover, #sort-enterprises:has(span:not(:empty)) { background: var(--hover); color: var(--accent) }
+#sort-enterprises:has(span:not(:empty)) .icon, #sort-enterprises span:empty { display: none }
 #enterprise-count, .enterprise-list small {
     font-size: 13px;
     font-weight: 550;

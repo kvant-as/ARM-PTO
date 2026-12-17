@@ -7,7 +7,9 @@ from sqlalchemy.exc import DataError, IntegrityError
 
 from app.extensions import db
 from app.models import Agency, BoilerHouse, Enterprise, Territory
-from app.routes.admin import is_local_request, parse_value, private_response, protect_forms, search_options
+from app.routes.admin import (
+    is_local_request, normalized_text, parse_value, private_response, protect_forms, search_options,
+)
 
 
 facilities_bp = Blueprint("facilities", __name__, url_prefix="/facilities")
@@ -46,7 +48,7 @@ def tree_match(model, query):
     return condition
 
 
-def enterprise_tree(show_all=False, query="", offset=0, limit=PAGE_SIZE):
+def enterprise_tree(show_all=False, query="", offset=0, limit=PAGE_SIZE, sort=""):
     stmt = sa.select(Enterprise.id, Enterprise.name)
     if not show_all:
         stmt = stmt.where(sa.exists().where(BoilerHouse.enterprise_id == Enterprise.id))
@@ -63,9 +65,11 @@ def enterprise_tree(show_all=False, query="", offset=0, limit=PAGE_SIZE):
         sa.func.count().over().label("total"),
         sa.func.count().over(partition_by=Enterprise.name).label("same_name"),
     )
-    enterprises = db.session.execute(
-        stmt.order_by(Enterprise.name, Enterprise.id).offset(offset).limit(limit)
-    ).all()
+    if sort:
+        name = sa.func.nullif(normalized_text(sa.func.trim(Enterprise.name)), "")
+        stmt = stmt.order_by((name.asc() if sort == "asc" else name.desc()).nulls_last())
+    # Keep page boundaries stable without a name sort and for duplicate names.
+    enterprises = db.session.execute(stmt.order_by(Enterprise.id).offset(offset).limit(limit)).all()
 
     houses = defaultdict(list)
     expanded = set()
@@ -97,11 +101,12 @@ def index():
 @facilities_bp.get("/enterprises")
 def enterprises():
     offset = request.args.get("offset", 0, type=int)
-    if not 0 <= offset < 2**31:
+    sort = request.args.get("sort", "")
+    if not 0 <= offset < 2**31 or sort not in ("", "asc", "desc"):
         abort(400)
     # Refresh the part of the tree that has already been loaded.
     limit = min(10000, max(PAGE_SIZE, request.args.get("limit", PAGE_SIZE, type=int)))
-    tree = enterprise_tree(request.args.get("all") == "1", request.args.get("q", "").strip(), offset, limit)
+    tree = enterprise_tree(request.args.get("all") == "1", request.args.get("q", "").strip(), offset, limit, sort)
     return {"html": render_template("facilities/tree.html", **tree), "total": tree["total"]}
 
 

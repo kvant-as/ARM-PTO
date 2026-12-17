@@ -151,6 +151,17 @@ def selected_option(target, key):
     return record_options(db.session.execute(stmt))
 
 
+def normalized_text(text):
+    if db.engine.dialect.name == "sqlite":
+        # SQLite's built-in lower() only handles ASCII.
+        connection = db.session.connection().connection.driver_connection
+        connection.create_function("unicode_lower", 1, str.lower)
+        text = sa.func.unicode_lower(text)
+    else:
+        text = sa.func.lower(text)
+    return sa.func.replace(text, "ё", "е")
+
+
 def search_options(stmt, query, *, by_word=False):
     # Match the displayed code and label, including text copied from the picker.
     code = sa.cast(stmt.selected_columns.id, sa.String)
@@ -164,14 +175,7 @@ def search_options(stmt, query, *, by_word=False):
     text = code
     for column in list(stmt.selected_columns)[1:]:
         text = text + " " + sa.func.coalesce(sa.cast(column, sa.String), "")
-    if db.engine.dialect.name == "sqlite":
-        # SQLite's built-in lower() only handles ASCII.
-        connection = db.session.connection().connection.driver_connection
-        connection.create_function("unicode_lower", 1, str.lower)
-        text = sa.func.unicode_lower(text)
-    else:
-        text = sa.func.lower(text)
-    text = sa.func.replace(text, "ё", "е")
+    text = normalized_text(text)
     terms = phrase.split() if by_word else [phrase]
     return stmt.where(*(text.contains(term, autoescape=True) for term in terms))
 

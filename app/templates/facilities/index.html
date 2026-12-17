@@ -17,7 +17,13 @@
 <div class="facilities">
     <aside class="surface" aria-labelledby="enterprises-title">
         <div class="enterprise-filters">
-            <h2 id="enterprises-title">Предприятия <span id="enterprise-count">{{ total }}</span></h2>
+            <div class="enterprise-heading">
+                <h2 id="enterprises-title">Предприятия <span id="enterprise-count">{{ total }}</span></h2>
+                <button id="sort-enterprises" type="button" aria-controls="enterprise-tree"
+                        title="Сортировать предприятия от А до Я">
+                    {{ icon('sort', 19) }}<span></span>
+                </button>
+            </div>
             <label class="enterprise-switch">
                 Все предприятия
                 <input type="checkbox" role="switch" id="show-all" autocomplete="off">

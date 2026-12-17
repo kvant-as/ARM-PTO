@@ -1,5 +1,6 @@
 const tree = document.querySelector("#enterprise-tree");
 const count = document.querySelector("#enterprise-count");
+const sortButton = document.querySelector("#sort-enterprises");
 const showAll = document.querySelector("#show-all");
 const search = document.querySelector(".enterprise-filters input[type=search]");
 const message = document.querySelector(".enterprise-list [role=status]");
@@ -179,6 +180,7 @@ async function loadTree(append = false, restore = false) {
     const {signal} = pending;
     const offset = append ? tree.childElementCount : 0;
     const params = new URLSearchParams({q: search.value.trim(), all: showAll.checked ? 1 : 0, offset});
+    if (sortButton.value) params.set("sort", sortButton.value);
     if (restore) params.set("limit", tree.childElementCount);
     more.disabled = true;
     message.hidden = true;
@@ -233,6 +235,20 @@ async function loadTree(append = false, restore = false) {
 }
 
 more.onclick = () => loadTree(true);
+const enterpriseOrders = {
+    "": {next: "asc", label: "", title: sortButton.title},
+    asc: {next: "desc", label: "А–Я", title: "Предприятия от А до Я. Сортировать от Я до А"},
+    desc: {next: "", label: "Я–А", title: "Предприятия от Я до А. Убрать сортировку"}
+};
+sortButton.onclick = () => {
+    sortButton.value = enterpriseOrders[sortButton.value].next;
+    const {label, title} = enterpriseOrders[sortButton.value];
+    sortButton.querySelector("span").textContent = label;
+    sortButton.title = title;
+    sortButton.setAttribute("aria-label", title);
+    tree.parentElement.scrollTop = 0;
+    loadTree(false, true);
+};
 showAll.onchange = () => {
     if (!showAll.checked && selectedWithoutHouses) {
         if (!canDiscard()) {
