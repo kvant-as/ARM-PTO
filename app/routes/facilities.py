@@ -221,7 +221,7 @@ def with_catalog_labels(stmt, columns):
     for column in columns:
         if column.foreign_keys:
             target = next(iter(column.foreign_keys)).column.table
-            label = target.c.get("name", target.c.get("brand"))
+            label = target.c.get("name", target.c.get("brand", target.c.get("filename")))
             if label is not None:
                 stmt = stmt.outerjoin(target, column == target.c.id).add_columns(
                     label.label(column.name + "_label"))

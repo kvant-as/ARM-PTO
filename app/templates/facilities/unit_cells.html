@@ -32,7 +32,7 @@
     <td>
         {% if c.name == 'document_id' %}
         <div class="detail-document">
-            {{ relation(c, value) }}
+            {{ relation(c, value, record.get(c.name ~ '_label')) }}
             <a data-download="{{ url_for('admin.download', key=0) }}" download title="Скачать документ"
                {% if value is not none %}href="{{ url_for('admin.download', key=value) }}"{% else %}hidden{% endif %}>
                 {{ icon('document', 16) }}

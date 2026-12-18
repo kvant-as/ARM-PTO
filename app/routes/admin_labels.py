@@ -129,6 +129,7 @@ LABELS = {
     "secondary_district_code": "Дополнительный код района",
     "is_regionally_subordinate": "Областное подчинение", "tracks_thermal_energy": "Учёт тепловой энергии",
     "id": "Код", "name": "Наименование", "brand": "Марка", "power": "Мощность",
+    "filename": "Имя файла", "mime_type": "Тип файла (MIME)",
     "content": "Файл", "notes": "Примечание", "address": "Адрес",
     "is_selected": "Выбрано", "territory_id": "Код территории",
     "agency_id": "Код ведомства", "bank_details": "Банковские реквизиты",

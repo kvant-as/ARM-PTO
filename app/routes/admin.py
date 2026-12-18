@@ -11,6 +11,7 @@ from flask import (
 )
 from sqlalchemy.exc import DataError, IntegrityError
 
+from app.document_files import BINARY, document_values, legacy_format
 from app.extensions import db
 from app.routes.admin_labels import LABELS, TABLES, TITLES, field_placeholder, form_sections
 from app.routes.duplicates import catalog_conflict, confirmation_required, object_matches
@@ -107,7 +108,7 @@ def records_query(table, sort, direction):
             stmt = stmt.add_columns(label.label(column.name + "_label"))
             continue
         names = [sa.func.nullif(sa.func.trim(target.c[key]), "")
-                 for key in ("name", "brand", "inventory_number", "registration_number")
+                 for key in ("name", "brand", "filename", "inventory_number", "registration_number")
                  if key in target.c]
         if not names:
             continue
@@ -127,7 +128,7 @@ def option_query(target):
     if target.name == "boiler_units":
         source, labels = boiler_unit_details(target)
         return sa.select(target.c.id, *labels).select_from(source).order_by(*labels, target.c.id)
-    labels = [target.c[k] for k in ("name", "brand", "power", "inventory_number",
+    labels = [target.c[k] for k in ("name", "brand", "filename", "power", "inventory_number",
                                     "registration_number") if k in target.c]
     return sa.select(target.c.id, *labels).order_by(*labels, target.c.id)
 
@@ -303,7 +304,8 @@ def edit(name, key=None):
         get_row(table, key, only_id=True)
         return render_template("admin/detail.html", name=name)
     row = get_row(table, key) if key is not None else {}
-    columns = [c for c in table.c if not c.primary_key or (not row and c.autoincrement is False)]
+    columns = [c for c in table.c if not c.info.get("read_only")
+               and (not c.primary_key or (not row and c.autoincrement is False))]
     errors = {}
     matches = []
     confirmation = None
@@ -313,7 +315,10 @@ def edit(name, key=None):
             if isinstance(c.type, sa.LargeBinary):
                 upload = request.files.get(c.name)
                 if upload:
-                    values[c.name] = upload.read()
+                    try:
+                        values.update(document_values(upload))
+                    except ValueError as exc:
+                        errors[c.name] = str(exc)
                 elif not row:
                     errors[c.name] = "выберите файл"
                 continue
@@ -399,8 +404,12 @@ def download(key):
     table = table_for("documents")
     if not -(2**31) <= key < 2**31:
         abort(404)
-    content = db.session.scalar(sa.select(table.c.content).where(table.c.id == key))
-    if content is None:
+    document = db.session.execute(sa.select(table).where(table.c.id == key)).first()
+    if document is None:
         abort(404)
-    return send_file(BytesIO(content), mimetype="application/octet-stream",
-                     as_attachment=True, download_name=f"document-{key}.bin")
+    filename, mime = document.filename, document.mime_type
+    if not filename:
+        extension, mime = legacy_format(document.content)
+        filename = f"document-{key}.{extension}"
+    return send_file(BytesIO(document.content), mimetype=mime or BINARY,
+                     as_attachment=True, download_name=filename)

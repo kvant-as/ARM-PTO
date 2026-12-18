@@ -2,10 +2,13 @@ import re
 import unittest
 from io import BytesIO
 from unittest.mock import patch
+from zipfile import ZipFile
 
 import sqlalchemy as sa
+from werkzeug.http import parse_options_header
 
 from app import create_app, db
+from app.models import Document
 from app.routes.admin_labels import LABELS, TITLES
 
 
@@ -98,6 +101,9 @@ class AdminTest(unittest.TestCase):
                 data = {}
                 for c in table.c:
                     self.assertIn(c.name, LABELS)
+                    if c.info.get("read_only"):
+                        self.assertNotIn(f'name="{c.name}"', html)
+                        continue
                     if c.identity:
                         continue
                     self.assertEqual(html.count(f'name="{c.name}"'), 1)
@@ -149,6 +155,46 @@ class AdminTest(unittest.TestCase):
             self.assertEqual(self.client.get(path + "?fragment=1").status_code, 200)
             self.assertEqual(self.post(path).status_code, 302)
             self.assertEqual(self.client.get(path).status_code, 404)
+
+    def test_document_upload_and_replacement(self):
+        path = "/admin/documents/"
+        name = "Отчёт № 2.pdf"
+        result = self.post(path + "new?related=1", content=(BytesIO(b"first"), name, "application/octet-stream"),
+                           filename="wrong.txt", mime_type="text/plain")
+        self.assertEqual(result.status_code, 201)
+        self.assertIn(name, result.json["label"])
+        self.assertIn(name, self.client.get(path + "data").json["html"])
+        self.assertEqual(self.client.get(path + "data?mode=options&q=отчет").json["total"], 1)
+        self.assertEqual(self.post(path + "1/edit", filename="wrong.txt", mime_type="text/plain").status_code, 302)
+        response = self.client.get(path + "1/download")
+        disposition, options = parse_options_header(response.headers["Content-Disposition"])
+        self.assertEqual((disposition, options["filename"]), ("attachment", name))
+        self.assertEqual((response.mimetype, response.data), ("application/pdf", b"first"))
+
+        replacement = (BytesIO(b"second"), "folder/scan.png", "image/png")
+        self.assertEqual(self.post(path + "1/edit", content=replacement).status_code, 302)
+        response = self.client.get(path + "1/download")
+        self.assertEqual(parse_options_header(response.headers["Content-Disposition"])[1]["filename"], "scan.png")
+        self.assertEqual((response.mimetype, response.data), ("image/png", b"second"))
+
+    def test_legacy_document_download(self):
+        word_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        word = BytesIO()
+        with ZipFile(word, "w") as archive:
+            archive.writestr("[Content_Types].xml", f'<Override ContentType="{word_type}.main+xml"/>')
+            archive.writestr("word/document.xml", "<document/>")
+        for key, (content, extension, mime) in enumerate((
+            (word.getvalue(), "docx", word_type),
+            (b"%PDF-1.7", "pdf", "application/pdf"),
+            (b"PK\x03\x04broken", "bin", "application/octet-stream"),
+            (b"unknown", "bin", "application/octet-stream"),
+        ), 1):
+            with self.subTest(extension=extension):
+                db.session.add(Document(id=key, content=content))
+                db.session.commit()
+                response = self.client.get(f"/admin/documents/{key}/download")
+                self.assertEqual(response.headers["Content-Disposition"], f"attachment; filename=document-{key}.{extension}")
+                self.assertEqual((response.mimetype, response.data), (mime, content))
 
     def test_fragment_crud(self):
         path = "/admin/meter_types/"

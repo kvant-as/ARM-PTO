@@ -564,7 +564,13 @@ class FacilitiesTest(unittest.TestCase):
         self.assertEqual(db.session.query(BoilerType).count(), 2)
         self.assertEqual(db.session.get(BoilerType, db.session.get(BoilerUnit, 1).boiler_type_id).name, "Новый тип")
         doc_id = db.session.get(BoilerPerformanceTest, 1).document_id
-        self.assertEqual(db.session.get(Document, doc_id).content, b"new-document")
+        document = db.session.get(Document, doc_id)
+        self.assertEqual(document.content, b"new-document")
+        self.assertEqual((document.filename, document.mime_type), ("test.pdf", "application/pdf"))
+        self.assertIn(b"test.pdf", self.client.get("/facilities/boiler-houses/1/units").data)
+        response = self.client.get(f"/admin/documents/{doc_id}/download")
+        self.assertEqual(response.headers["Content-Disposition"], "attachment; filename=test.pdf")
+        self.assertEqual(response.data, b"new-document")
 
     def test_duplicate_confirmation_does_not_commit_drafts_or_deletions(self):
         base, _, _ = self.saved_details()

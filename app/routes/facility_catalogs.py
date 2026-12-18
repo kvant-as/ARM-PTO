@@ -4,6 +4,7 @@ import json
 import sqlalchemy as sa
 from flask import abort, request
 
+from app.document_files import document_values
 from app.extensions import db
 from app.routes.admin import parse_value
 from app.routes.admin_labels import LABELS
@@ -43,13 +44,13 @@ class CatalogDrafts:
             abort(400)
         values = {}
         for column in table.c:
-            if column.primary_key:
+            if column.primary_key or column.info.get("read_only"):
                 continue
             if isinstance(column.type, sa.LargeBinary):
                 upload = request.files.get(code)
                 if not upload:
                     raise ValueError("выберите файл")
-                values[column.name] = upload.read()
+                values.update(document_values(upload))
                 continue
             try:
                 values[column.name] = self.value(column, data)
