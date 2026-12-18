@@ -1,0 +1,56 @@
+{% extends "admin/dialog.html" if related or fragment else "admin/base.html" %}
+{% from "ui.html" import icon, symbols %}
+{% block panel %}
+<div class="editor{% if not related %} surface{% endif %}{% if columns|length == 1 %} single{% elif columns|length <= 4 %} compact{% endif %}">
+    <div class="editor-head">
+        <span class="badge color-0">{{ icon(symbols.get(name, 'edit'), 26) }}</span>
+        <div>
+            {% if related %}<h2>Новая запись</h2>
+            {% else %}<h1>{{ 'Запись № ' ~ row.id if row else 'Новая запись' }}</h1>{% endif %}
+            <p>{{ titles[name] }}</p>
+        </div>
+        {% if related %}
+        <button type="button" class="dismiss" aria-label="Закрыть">{{ icon('close') }}</button>
+        {% endif %}
+    </div>
+    {% set draft = related and request.args.get('draft') == '1' %}
+    {% if draft %}
+    <p class="editor-note">Запись добавится в черновик. Для сохранения оставьте её выбранной и нажмите «Сохранить» в карточке объекта.</p>
+    {% elif related %}<p class="editor-note">Новая запись сохранится сразу. В исходной форме она будет выбрана автоматически.</p>{% endif %}
+    {% if has_relations %}
+    <p class="editor-note">В списках можно искать по названию или коду. Если нужной записи нет, нажмите «Добавить запись» внизу списка.</p>
+    {% endif %}
+    {% if errors %}<p class="error" role="alert">{{ errors.get('form', 'Исправьте отмеченные поля.') }}</p>{% endif %}
+    <form method="post" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if confirmation %}
+        <div class="duplicate-review" role="alert">
+            <p>Найдены похожие записи. Проверьте данные перед сохранением.</p>
+            {% include "duplicates.html" %}
+            <input type="hidden" name="duplicate_confirmation" value="{{ confirmation }}">
+        </div>
+        {% endif %}
+        <div class="editor-body">
+        {% for title, fields in sections.items() %}
+            <fieldset>
+                {% if sections|length > 1 %}<legend>{{ title }}</legend>{% endif %}
+                <div class="fields{% if fields|length in (2, 4) %} pairs{% endif %}">
+                {% for c in fields %}
+                    {% include "admin/field.html" %}
+                {% endfor %}
+                </div>
+            </fieldset>
+        {% endfor %}
+        </div>
+        <div class="bar">
+            <small><span class="required">*</span> Обязательное поле</small>
+            {% if related %}
+            <button type="button" class="button cancel">Отмена</button>
+            {% else %}
+            <a class="button cancel" href="{{ url_for('admin.records', name=name) }}">Отмена</a>
+            {% endif %}
+            <button class="button primary glass">{{ icon('check', 18) }}{{ 'Добавить в черновик' if draft else 'Всё равно сохранить' if confirmation else 'Сохранить' }}</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

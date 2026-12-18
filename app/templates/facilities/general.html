@@ -1,0 +1,91 @@
+{% from "ui.html" import icon %}
+{% from "facilities/unit_cells.html" import edit_toggle %}
+{% macro field(label, value, wide=false) -%}
+<div{% if wide %} class="full-row"{% endif %}>
+    <dt>{{ label }}</dt>
+    <dd>{{ (value|trim if value is not none else '') or '—' }}</dd>
+</div>
+{%- endmacro %}
+{% macro amount(value) -%}
+    {{ value|string|replace('.', ',') if value is not none else '' }}
+{%- endmacro %}
+
+<section class="info-block" data-new-house="{{ url_for('facilities.enterprise_general', enterprise_id=info.enterprise_id, new=1) }}">
+    <h3 id="enterprise-heading"><span class="mini color-0">{{ icon('buildings') }}</span>Сведения о предприятии</h3>
+    <dl class="enterprise-info">
+        {{ field('Название', info.enterprise_name, true) }}
+        {{ field('Адрес', info.enterprise_address, true) }}
+        {{ field('Район (город)', info.territory_name) }}
+        {{ field('Код территории', info.territory_id) }}
+        {{ field('Наименование ведомства (министерства)', info.agency_name) }}
+        {{ field('Код ведомства', info.agency_id) }}
+        {{ field('Краткое наименование ведомства', info.agency_short_name, true) }}
+    </dl>
+</section>
+{% if house %}
+{% set creating = house.id is none %}
+<form class="info-block house-editor" aria-labelledby="house-heading" method="post" autocomplete="off"
+      action="{{ url_for('facilities.save_house', enterprise_id=info.enterprise_id) if creating else url_for('facilities.save_house', house_id=house.id) }}"
+      {% if not creating %}data-id="{{ house.id }}" data-delete="{{ url_for('facilities.delete_house', house_id=house.id) }}"{% endif %}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if not creating %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
+    <div class="units-toolbar">
+        <h3 id="house-heading"><span class="mini color-1">{{ icon('factory') }}</span>{{ 'Новая котельная' if creating else 'Сведения о котельной' }}</h3>
+        {{ edit_toggle('house-fields', 'Редактировать общие сведения о котельной') }}
+    </div>
+    <p id="general-hint" class="house-hint" role="status"></p>
+    <fieldset id="house-fields" aria-labelledby="house-heading"{% if not creating %} disabled{% endif %}>
+        <h4>Общие сведения</h4>
+        <div class="house-fields">
+            <label>Название<span class="edit-hint"> (обязательно)</span>
+                <input name="name" value="{{ house.name or '' }}" maxlength="100" required placeholder="Например, Котельная № 3">
+                <span class="house-value"></span>
+            </label>
+            <label>Адрес
+                <input name="address" value="{{ house.address or '' }}" maxlength="100" placeholder="Улица, дом, корпус">
+                <span class="house-value"></span>
+            </label>
+            <label>Регистрационный номер
+                <input name="registration_number" value="{{ house.registration_number or '' }}" maxlength="20" placeholder="Например, А-012">
+                <span class="house-value"></span>
+            </label>
+            <label class="mini-chp">
+                <input type="checkbox" name="is_mini_chp"{% if house.is_mini_chp %} checked{% elif house.is_mini_chp is none %} data-unknown{% endif %}>
+                Мини-ТЭЦ
+                <span class="house-value"></span>
+            </label>
+        </div>
+        <h4>Производительность</h4>
+        <p class="house-hint" id="amount-hint">Введите только числа, до двух знаков после запятой. Вместо запятой можно поставить точку.</p>
+        <div class="house-fields">
+            <label>По ТЭ, Гкал/час
+                <input name="heat_output" inputmode="decimal" value="{{ amount(house.heat_output) }}"
+                       placeholder="Например, 12,5" aria-describedby="amount-hint">
+                <span class="house-value"></span>
+            </label>
+            <label>По ЭЭ, кВт/час
+                <input name="electricity_output" inputmode="decimal" value="{{ amount(house.electricity_output) }}"{% if not house.is_mini_chp %} readonly{% endif %}
+                       placeholder="Например, 2,75" aria-describedby="amount-hint">
+                <span class="house-hint" id="electricity-hint">Для ввода отметьте «Мини-ТЭЦ».</span>
+                <span class="house-value"></span>
+            </label>
+        </div>
+        <div class="house-fields">
+            <label class="full-row">Присоединённая тепловая нагрузка, Гкал/час
+                <input name="connected_heat_load" inputmode="decimal" value="{{ amount(house.connected_heat_load) }}"
+                       placeholder="Например, 5,75" aria-describedby="amount-hint">
+                <span class="house-value"></span>
+            </label>
+            <label class="full-row">Примечания по котельной
+                <textarea name="notes" rows="2" placeholder="Что важно учесть при работе с котельной">{{ house.notes or '' }}</textarea>
+                <span class="house-value"></span>
+            </label>
+        </div>
+    </fieldset>
+</form>
+{% if not creating %}
+<template id="auxiliary-blocks">
+    {% include "facilities/auxiliary.html" %}
+</template>
+{% endif %}
+{% endif %}

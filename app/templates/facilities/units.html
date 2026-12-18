@@ -1,0 +1,81 @@
+{% from "ui.html" import icon %}
+{% from "facilities/unit_cells.html" import amount, relation, detail_row with context %}
+{% macro unit_row(unit) %}
+<tr data-unit="{{ unit.id }}"{% if unit %} data-version="{{ unit_version(unit) }}"{% else %} class="unit-dirty"{% endif %}>
+    {% for c in columns %}
+    {% set value = unit.get(c.name) %}
+    {% set kind = field_type(c) %}
+    <td>
+        {% if c.foreign_keys %}
+        {% if loop.first %}
+        <div class="unit-selector">
+            <input type="radio" aria-label="Выбрать {{ 'котлоагрегат № ' ~ unit.id if unit else 'новый котлоагрегат' }}">
+        {% endif %}
+        {{ relation(c, value, unit.get(c.name ~ '_label')) }}
+        {% if loop.first %}</div>{% endif %}
+        {% else %}
+        <input name="{{ c.name }}" aria-label="{{ labels[c.name] }}" placeholder="—" autocomplete="off"
+               value="{{ amount(value) if kind == 'decimal' and value is not none else (value if value is not none else '') }}"
+               {% if kind == 'decimal' %}inputmode="decimal"{% elif kind == 'integer' %}inputmode="numeric"{% else %}maxlength="{{ c.type.length }}"{% endif %}>
+        {% endif %}
+    </td>
+    {% endfor %}
+    <td class="unit-actions">
+        {% if unit %}
+        <button type="button" aria-haspopup="dialog" class="danger" title="Удалить котлоагрегат № {{ unit.id }}"
+                data-delete-unit="{{ url_for('facilities.delete_unit', house_id=house_id, unit_id=unit.id) }}">{{ icon('trash', 17) }}</button>
+        {% else %}
+        <button type="button" class="danger" title="Убрать новую строку" data-delete-unit="">{{ icon('close', 17) }}</button>
+        {% endif %}
+    </td>
+</tr>
+{% endmacro %}
+<table class="boiler-units" aria-label="Котлоагрегаты выбранной котельной">
+    <colgroup>
+        <col class="unit-brand"><col class="unit-type"><col span="3"><col class="unit-burner">
+        {% for i in range(2) %}<col class="power-unit"><col class="power"><col span="2" class="efficiency">{% endfor %}
+        <col class="unit-buttons">
+    </colgroup>
+    <thead>
+        <tr>
+            <th colspan="6" rowspan="2" scope="colgroup">Котлоагрегат</th>
+            <th colspan="4" scope="colgroup">Выработка тепловой энергии</th>
+            <th colspan="4" scope="colgroup">Выработка электроэнергии</th>
+            <th class="unit-actions" rowspan="3" scope="col" aria-label="Удаление">{{ icon('trash', 16) }}</th>
+        </tr>
+        <tr>
+            <th colspan="2" scope="colgroup">Мощность</th>
+            <th colspan="2" scope="colgroup">КПД, %</th>
+            <th colspan="2" scope="colgroup">Мощность</th>
+            <th colspan="2" scope="colgroup">КПД, %</th>
+        </tr>
+        <tr>
+            <th scope="col">Марка</th>
+            <th scope="col">Тип</th>
+            <th scope="col">Инв.<br>номер</th>
+            <th scope="col">Рег.<br>номер</th>
+            <th scope="col">Год<br>ввода</th>
+            <th scope="col">Горелка</th>
+            {% for short, power, energy in [('теп.', 'тепловая', 'ТЭ'), ('электр.', 'электрическая', 'ЭЭ')] %}
+            <th scope="col">Ед. изм.<br>{{ short }}</th>
+            <th scope="col" aria-label="Номинальная {{ power }} мощность">Номинал</th>
+            <th scope="col" aria-label="КПД по {{ energy }} на основном топливе">Осн.<br>топл.</th>
+            <th scope="col" aria-label="КПД по {{ energy }} на резервном топливе">Рез.<br>топл.</th>
+            {% endfor %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for unit in units %}{{ unit_row(unit) }}{% endfor %}
+    </tbody>
+</table>
+<template id="new-unit-row">{{ unit_row({}) }}</template>
+<p class="empty" role="status">У этой котельной нет котлоагрегатов</p>
+{% for key, groups in details.items() %}
+<template data-records="{{ key }}">
+    {% for unit_id, records in groups.items() %}
+    <tbody data-owner="{{ unit_id }}" hidden>
+        {% for record in records %}{{ detail_row(key, record) }}{% endfor %}
+    </tbody>
+    {% endfor %}
+</template>
+{% endfor %}

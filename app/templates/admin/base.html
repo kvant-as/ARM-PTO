@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block scripts %}
+{% if name %}
+{% include 'admin/choices.html' %}
+<script src="{{ url_for('static', filename='js/choices.js') }}"></script>
+<script src="{{ url_for('static', filename='js/related.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pager.js') }}"></script>
+{% endif %}
+{% endblock %}
+{% block title %}{{ titles[name] if name else 'Администрирование' }} · АРМ ПТО{% endblock %}
+{% block content %}
+{% if name %}
+<div class="crumb glass"><a href="{{ url_for('admin.index') }}" title="Администрирование">{{ icon('settings', 18) }}<span>Администрирование</span></a>
+{% if request.endpoint != 'admin.records' %} {{ icon('chevron', 14) }} <a href="{{ url_for('admin.records', name=name) }}">{{ titles[name] }}</a>{% endif %}</div>
+{% endif %}
+{% for category, message in get_flashed_messages(with_categories=true) %}
+<p class="{{ category }}" role="status">{{ message }}</p>
+{% endfor %}
+{% if name and request.endpoint != 'admin.records' %}
+<template id="list-template" data-url="{{ url_for('admin.records', name=name) }}">
+    {% include "admin/list.html" %}
+</template>
+<div id="detail" role="region">
+{% endif %}
+{% block panel %}{% endblock %}
+{% if name and request.endpoint != 'admin.records' %}
+</div>
+{% endif %}
+{% endblock %}

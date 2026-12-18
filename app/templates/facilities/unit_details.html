@@ -1,0 +1,88 @@
+{% from "facilities/unit_cells.html" import detail_row with context %}
+{% set house_level = section != 'units' %}
+{% if section == 'heat-network' %}
+{% set sections = [
+    ('heat_network_segments', 'Участки теплотрассы', 'Добавить участок', 'У этой котельной нет участков теплотрассы')
+] %}
+{% elif section == 'equipment' %}
+{% set sections = [
+    ('pumps', 'Насосное оборудование', 'Добавить насос', 'У этой котельной нет насосов'),
+    ('meters', 'Приборы учёта', 'Добавить прибор учёта', 'У этой котельной нет приборов учёта')
+] %}
+{% else %}
+{% set sections = [
+    ('fuels', 'Используемые виды топлива', 'Добавить вид топлива', 'Виды топлива не указаны'),
+    ('tests', 'Проведенные РНИ', 'Добавить РНИ', 'Нет сведений о проведённых РНИ'),
+    ('flushes', 'Промывки котлоагрегата', 'Добавить промывку', 'Нет сведений о промывках')
+] %}
+{% endif %}
+<div id="{{ section ~ '-tables' if house_level else 'units-bottom' }}"{% if house_level %} class="house-tables" hidden{% endif %}>
+    {% for key, label, action, empty in sections %}
+    <div id="panel-{{ key }}" class="unit-details"
+         {% if sections|length > 1 %}role="tabpanel" aria-labelledby="tab-{{ key }}"{% else %}role="region" aria-label="{{ label }}"{% endif %}
+         tabindex="0" {% if not loop.first %}hidden{% endif %}>
+        <table class="boiler-units" aria-label="{{ label }}">
+            <colgroup>
+                {% for c in detail_columns[key] %}<col class="col-{{ c.name }}">{% endfor %}
+                <col class="unit-buttons">
+            </colgroup>
+            <thead>
+            {% if key == 'pumps' %}
+            <tr>
+                <th scope="colgroup" colspan="4">Насос</th>
+                <th scope="colgroup" colspan="2">Привод</th>
+                <th scope="col" rowspan="2" class="unit-actions" aria-label="Удаление">{{ icon('trash', 16) }}</th>
+            </tr>
+            <tr>
+                <th scope="col">Марка</th>
+                <th scope="col">Тип</th>
+                <th scope="col">Уст. мощность</th>
+                <th scope="col" aria-label="Количество насосов">Кол-во</th>
+                <th scope="col">Привод</th>
+                <th scope="col" aria-label="Количество приводов">Кол-во</th>
+            </tr>
+            {% else %}
+            {% if key == 'heat_network_segments' %}
+            <tr>
+                <th scope="colgroup" colspan="{{ detail_columns[key]|length }}" data-full-width>Участок теплотрассы</th>
+            </tr>
+            {% endif %}
+            <tr>
+                {% for c in detail_columns[key] %}<th scope="col">{{ labels[c.name] }}</th>{% endfor %}
+                <th scope="col" class="unit-actions" aria-label="Удаление">{{ icon('trash', 16) }}</th>
+            </tr>
+            {% endif %}
+            </thead>
+        </table>
+        <p class="empty" role="status" data-empty="{{ empty }}">{{ empty if house_level else 'Выберите котлоагрегат' }}</p>
+        <template>{{ detail_row(key, {}) }}</template>
+    </div>
+    {% endfor %}
+    {% if house_level %}<span id="{{ section }}-hint" role="status"></span>{% endif %}
+    <div class="units-toolbar">
+        {% if sections|length > 1 %}
+        <div class="detail-tabs" role="tablist" aria-label="{{ 'Оборудование котельной' if house_level else 'Сведения о котлоагрегате' }}">
+            {% for key, label, action, empty in sections %}
+            <button type="button" role="tab" id="tab-{{ key }}" aria-controls="panel-{{ key }}"
+                    aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}">
+                {{ label }}
+            </button>
+            {% endfor %}
+        </div>
+        {% endif %}
+        <div class="unit-tools">
+            {% if section == 'heat-network' %}
+            {{ edit_toggle('panel-heat_network_segments', 'Редактировать участки теплотрассы') }}
+            {% elif section == 'equipment' %}
+            {{ edit_toggle('panel-pumps panel-meters', 'Редактировать оборудование котельной') }}
+            {% else %}
+            {{ edit_toggle('panel-fuels panel-tests panel-flushes', 'Редактировать сведения о котлоагрегате') }}
+            {% endif %}
+            {% for key, label, action, empty in sections %}
+            <button type="button" class="button" data-add-detail="{{ key }}" disabled {% if not loop.first %}hidden{% endif %}>
+                {{ icon('plus', 17) }}{{ action }}
+            </button>
+            {% endfor %}
+        </div>
+    </div>
+</div>

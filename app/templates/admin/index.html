@@ -1,0 +1,18 @@
+{% extends "admin/base.html" %}
+{% from "ui.html" import badge %}
+{% block panel %}
+<div class="headline" style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap">
+    <h1>Администрирование</h1>
+    <a class="button" href="{{ url_for('admin.schema') }}">{{ icon('network', 19) }}Схема БД</a>
+</div>
+<div class="groups">
+{% for title, tables in groups.items() %}
+<section class="surface">
+    <h2>{{ badge(loop.index0) }}{{ title }}</h2>
+    {% for name, label in tables.items() %}
+    <a class="table-link" href="{{ url_for('admin.records', name=name) }}">{{ label }}{{ icon('chevron', 16) }}</a>
+    {% endfor %}
+</section>
+{% endfor %}
+</div>
+{% endblock %}
