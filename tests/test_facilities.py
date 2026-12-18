@@ -40,8 +40,10 @@ class FacilitiesTest(unittest.TestCase):
         page = self.client.get("/facilities/").get_data(as_text=True)
         self.assertIn("Нет предприятий с котельными", page)
         self.assertIn('role="switch"', page)
-        self.assertEqual(page.count('role="tab"'), 9)
-        self.assertEqual(page.count('role="tabpanel"'), 9)
+        self.assertEqual(page.count('role="tab"'), 10)
+        self.assertEqual(page.count('role="tabpanel"'), 10)
+        self.assertRegex(page, r'id="tab-heat-network" aria-controls="panel-heat-network"[^>]*>\s*Теплотрасса\s*</button>')
+        self.assertIn('id="panel-heat-network" aria-labelledby="tab-heat-network" tabindex="0" hidden', page)
         self.assertEqual(page.count('class="button edit-mode"'), 3)
         for target in ("units-info", "panel-fuels panel-tests panel-flushes", "panel-pumps panel-meters"):
             self.assertIn(f'aria-controls="{target}" aria-pressed="false"', page)

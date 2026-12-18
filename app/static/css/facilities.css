@@ -147,7 +147,7 @@
 .house-title .mini { width: 46px; height: 46px; border-radius: 14px }
 .house-tabs {
     display: grid;
-    grid-template-columns: 1fr 1fr 1.15fr 1.9fr;
+    grid-template-columns: 1fr 1fr 1.15fr 1.9fr .9fr;
     gap: 4px;
     padding: 0 16px;
     border-bottom: 1px solid var(--line);
@@ -545,7 +545,8 @@ dialog.house-dialog {
     .house-fields, .enterprise-info { grid-template-columns: 1fr; row-gap: 12px }
 }
 @container page (max-width: 1130px) {
-    .house-tabs { grid-template-columns: 1fr 1.25fr; padding: 0 12px 12px }
+    .house-tabs { grid-template-columns: 1fr 1fr 1.15fr; padding: 0 12px 12px }
+    .house-tabs #tab-auxiliary { grid-column: span 2 }
     .house-tabs button { border-radius: var(--small) }
     .house-tabs [aria-selected=true] { background: var(--hover); box-shadow: none }
 }
@@ -560,6 +561,7 @@ dialog.house-dialog {
 @container page (max-width: 500px) {
     .house-actions:has(:is(#delete-house, #undo-house-delete):not([hidden])) { display: grid; grid-template-columns: 1fr 1fr }
     .house-tabs { grid-template-columns: 1fr }
+    .house-tabs #tab-auxiliary { grid-column: auto }
     .house-tabs button { padding: 10px; text-align: left; text-wrap: wrap }
 }
 @container page (max-width: 365px) {
