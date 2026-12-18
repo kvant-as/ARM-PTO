@@ -111,7 +111,7 @@ def match_reason(name, left, right):
     return None
 
 
-def object_matches(table, candidates):
+def object_matches(table, candidates, *, draft_keys=()):
     """Compare final values, including rows created or changed together."""
     name = table.name
     keys = OBJECT_KEYS.get(name)
@@ -171,6 +171,10 @@ def object_matches(table, candidates):
         if key == "boiler_unit_id":
             return f"№ {value}"
         if key in options:
+            # Sequence values may change when a confirmation rolls back the first submission.
+            target = next(iter(table.c[key].foreign_keys)).column.table
+            if (target.name, value) in draft_keys:
+                return f"{options[key].get(value, '')} · Новая запись"
             return f"{options[key].get(value, '')} · № {value}"
         if isinstance(value, bool):
             return "Да" if value else "Нет"

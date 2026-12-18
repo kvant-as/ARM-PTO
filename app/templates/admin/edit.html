@@ -13,7 +13,10 @@
         <button type="button" class="dismiss" aria-label="Закрыть">{{ icon('close') }}</button>
         {% endif %}
     </div>
-    {% if related %}<p class="editor-note">Новая запись сохранится сразу. В исходной форме она будет выбрана автоматически.</p>{% endif %}
+    {% set draft = related and request.args.get('draft') == '1' %}
+    {% if draft %}
+    <p class="editor-note">Запись добавится в черновик. Для сохранения оставьте её выбранной и нажмите «Сохранить» в карточке объекта.</p>
+    {% elif related %}<p class="editor-note">Новая запись сохранится сразу. В исходной форме она будет выбрана автоматически.</p>{% endif %}
     {% if has_relations %}
     <p class="editor-note">В списках можно искать по названию или коду. Если нужной записи нет, нажмите «Добавить запись» внизу списка.</p>
     {% endif %}
@@ -46,7 +49,7 @@
             {% else %}
             <a class="button cancel" href="{{ url_for('admin.records', name=name) }}">Отмена</a>
             {% endif %}
-            <button class="button primary glass">{{ icon('check', 18) }}{{ 'Всё равно сохранить' if confirmation else 'Сохранить' }}</button>
+            <button class="button primary glass">{{ icon('check', 18) }}{{ 'Добавить в черновик' if draft else 'Всё равно сохранить' if confirmation else 'Сохранить' }}</button>
         </div>
     </form>
 </div>

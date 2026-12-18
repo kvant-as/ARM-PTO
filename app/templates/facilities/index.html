@@ -11,6 +11,7 @@
     <div class="house-actions" role="group" aria-label="Действия с объектом">
         <button id="add-house" type="button" class="button" hidden>{{ icon('plus', 17) }}Добавить</button>
         <button id="delete-house" type="button" class="button danger" aria-haspopup="dialog" hidden>{{ icon('trash', 17) }}Удалить</button>
+        <button id="undo-house-delete" type="button" class="button" hidden>Отменить удаление</button>
         <button id="refresh-house" type="button" class="button" aria-haspopup="dialog">{{ icon('refresh', 17) }}Обновить</button>
         <button id="save-house" type="button" class="button primary" aria-haspopup="dialog">{{ icon('save', 17) }}Сохранить</button>
     </div>
@@ -120,7 +121,7 @@
 {% for action, symbol, heading, warning, label in [
     ('duplicate', 'list', 'Найдены похожие записи', 'Сохраните изменения, только если это разные объекты.', 'Всё равно сохранить'),
     ('save', 'save', 'Сохранить изменения?', 'Проверьте значения перед сохранением.', 'Сохранить'),
-    ('delete', 'trash', 'Удалить котельную?', 'Это действие нельзя отменить.', 'Удалить'),
+    ('delete', 'trash', 'Отметить котельную на удаление?', 'Котельная будет удалена только после нажатия «Сохранить». Правки в её карточке будут сброшены.', 'Отметить на удаление'),
     ('refresh', 'refresh', 'Обновить данные?', 'Несохранённые изменения будут потеряны.', 'Обновить'),
     ('discard', 'edit', 'Сбросить изменения?', 'Правки в карточке котельной не сохранятся.', 'Сбросить'),
     ('leave', 'arrow', 'Покинуть страницу?', 'Несохранённые изменения будут потеряны.', 'Уйти')
@@ -164,4 +165,5 @@
 <script src="{{ url_for('static', filename='js/related.js') }}"></script>
 <script src="{{ url_for('static', filename='js/facilities.js') }}"></script>
 <script src="{{ url_for('static', filename='js/facility-units.js') }}"></script>
+<script src="{{ url_for('static', filename='js/facility-drafts.js') }}"></script>
 {% endblock %}

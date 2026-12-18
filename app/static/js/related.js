@@ -1,4 +1,5 @@
 let dialogNumber = 0;
+let catalogDrafts;
 
 document.addEventListener("click", async event => {
     const button = event.target.closest("[data-more-references]");
@@ -25,9 +26,11 @@ function fragmentUrl(href) {
 }
 
 function openRelated(field) {
-    openEditor(field.dataset.url, field.querySelector(".choice-trigger"), data => {
+    const url = new URL(field.dataset.url, location.href);
+    if (catalogDrafts) url.searchParams.set("draft", "1");
+    openEditor(url, field.querySelector(".choice-trigger"), data => {
         setChoice(field, data.code, data.label);
-    });
+    }, catalogDrafts && ((form, done) => catalogDrafts.setup(field, form, done)));
 }
 
 function setupEditor(root, url, cancel, saved) {
@@ -99,7 +102,7 @@ function setupEditor(root, url, cancel, saved) {
     root.querySelector("[aria-invalid], [role=alert]")?.scrollIntoView({block: "nearest"});
 }
 
-async function openEditor(url, trigger, saved) {
+async function openEditor(url, trigger, saved, configure) {
     const dialog = document.createElement("dialog");
     if ("closedBy" in dialog) {
         dialog.closedBy = "any";
@@ -135,10 +138,12 @@ async function openEditor(url, trigger, saved) {
         const html = await fetchWithSkeleton(url, {target: dialog, layout: "editor", signal: controller.signal});
         if (!dialog.open) return;
         dialog.innerHTML = html;
-        setupEditor(dialog, url, () => dialog.close(), data => {
+        const done = data => {
             dialog.close();
             saved(data);
-        });
+        };
+        setupEditor(dialog, url, () => dialog.close(), done);
+        configure?.(dialog.querySelector("form"), done);
     } catch {
         if (!dialog.open) return;
         dialog.close();

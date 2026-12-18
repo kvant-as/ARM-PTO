@@ -303,7 +303,7 @@
 .unit-selector, .detail-document { display: flex; align-items: center; gap: 2px }
 .unit-selector .relation, .detail-document .relation { min-width: 0; flex: 1 }
 .detail-document a { display: flex; padding: 6px }
-.unit-selector input, .unit-details td > input[type=checkbox] {
+.unit-selector > input[type=radio], .unit-details td > input[type=checkbox] {
     width: 16px;
     height: 16px;
     flex-shrink: 0;
@@ -540,7 +540,7 @@ dialog.house-dialog {
     .house-title h2 { font-size: 20px }
 }
 @container page (max-width: 500px) {
-    .house-actions:has(#delete-house:not([hidden])) { display: grid; grid-template-columns: 1fr 1fr }
+    .house-actions:has(:is(#delete-house, #undo-house-delete):not([hidden])) { display: grid; grid-template-columns: 1fr 1fr }
     .house-tabs { grid-template-columns: 1fr }
     .house-tabs button { padding: 10px; text-align: left; text-wrap: wrap }
 }

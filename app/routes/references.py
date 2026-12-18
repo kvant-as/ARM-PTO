@@ -23,12 +23,14 @@ def reference_columns(parent, child):
     return [c for c in child.c if any(fk.column is parent.c.id for fk in c.foreign_keys)]
 
 
-def reference_page(key, child, columns, after=None):
+def reference_page(key, child, columns, after=None, excluded=()):
     # A row referencing the same parent via two fields must appear only once.
     stmt = sa.select(child.c.id, *columns, sa.func.count().over().label("total")).where(
         sa.or_(*(c == key for c in columns)))
     if after is not None:
         stmt = stmt.where(child.c.id > after)
+    if excluded:
+        stmt = stmt.where(child.c.id.not_in(excluded))
     fields = []
     for name in SUMMARY_FIELDS.get(child.name, ("name", "brand", "address")):
         if name not in child.c or any(c.name == name for c in columns):
@@ -69,13 +71,13 @@ def reference_page(key, child, columns, after=None):
                 remaining=rows[0].total - len(rows))
 
 
-def deletion_references(parent, key):
+def deletion_references(parent, key, excluded=None):
     groups = []
     for name in TITLES:
         child = db.metadata.tables[name]
         columns = reference_columns(parent, child)
         if columns:
-            page = reference_page(key, child, columns)
+            page = reference_page(key, child, columns, excluded=(excluded or {}).get(name, ()))
             if page:
                 groups.append(page)
     if not groups:

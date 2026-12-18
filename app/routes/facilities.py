@@ -17,6 +17,7 @@ from app.routes.admin import (
 )
 from app.routes.admin_labels import LABELS, TITLES
 from app.routes.duplicates import confirmation_required, object_matches
+from app.routes.facility_catalogs import CatalogDrafts
 from app.routes.references import deletion_references
 
 
@@ -267,15 +268,6 @@ def current_unit(house_id, unit_id, version=None):
     return unit
 
 
-def unit_value(column, data):
-    value = parse_value(column, data)
-    if column.foreign_keys and value is not None:
-        target = next(iter(column.foreign_keys)).column
-        if db.session.scalar(sa.select(target).where(target == value)) is None:
-            raise ValueError("запись не найдена, выберите другую")
-    return value
-
-
 def current_detail(unit_id, key, detail_id, version):
     if key not in DETAIL_TABLES or not -(2**31) <= detail_id < 2**31:
         abort(404)
@@ -291,7 +283,7 @@ def current_detail(unit_id, key, detail_id, version):
     return row
 
 
-def prepare_details(unit, records):
+def prepare_details(unit, records, catalogs):
     if not isinstance(records, list):
         abort(400)
     pending = defaultdict(list)
@@ -318,7 +310,7 @@ def prepare_details(unit, records):
                 name = column.name
                 if name in values and name not in record:
                     continue
-                value = unit_value(column, record)
+                value = catalogs.value(column, record)
                 if isinstance(column.type, sa.DateTime) and name in values and len(record[name]) == 10:
                     # The editor changes the date only. Keep the recorded time.
                     value = values[name].replace(year=value.year, month=value.month, day=value.day)
@@ -342,8 +334,7 @@ def prepare_details(unit, records):
     return pending, None
 
 
-def prepare_units(house_id, changes):
-    # Validate the whole batch before changing any objects in the session.
+def prepare_units(house_id, changes, catalogs):
     pending = []
     seen = set()
     for index, raw in enumerate(changes):
@@ -374,14 +365,66 @@ def prepare_units(house_id, changes):
             if key and (name not in data or data[name] == display(getattr(unit, name))):
                 continue
             try:
-                values[name] = unit_value(column, data)
+                values[name] = catalogs.value(column, data)
             except ValueError as exc:
                 return [], {"unit_index": index, "field": name, "message": f"{UNIT_LABELS[name]} — {exc}."}
-        details, error = prepare_details(unit, records)
+        details, error = prepare_details(unit, records, catalogs)
         if error:
             return [], {"unit_index": index, **error}
         pending.append((unit, values, details))
     return pending, None
+
+
+def deletion_plan():
+    plan = []
+    seen = set()
+    for raw in request.form.getlist("deletion"):
+        try:
+            item = json.loads(raw)
+            kind, key = item["kind"], item["id"]
+            if not isinstance(kind, str) or (kind != "unit" and kind not in DETAIL_TABLES):
+                abort(400)
+            if type(key) is not int or not -(2**31) <= key < 2**31 or (kind, key) in seen:
+                abort(400)
+            if kind != "unit" and type(item["unit_id"]) is not int:
+                abort(400)
+        except (ValueError, KeyError, TypeError):
+            abort(400)
+        seen.add((kind, key))
+        plan.append(item)
+    # Explicitly selected children must be removed before their parent.
+    return sorted(plan, key=lambda item: item["kind"] == "unit")
+
+
+def check_deletion(table, key, message, excluded=None):
+    links = deletion_references(table, key, excluded)
+    if links:
+        return {"message": message, "references": links}, 409
+
+
+UNIT_BLOCKED = "Удаление невозможно. У котлоагрегата есть связанные записи."
+HOUSE_BLOCKED = "Удаление невозможно. У котельной есть связанные записи."
+DETAIL_BLOCKED = "Удаление невозможно. У записи есть связанные данные."
+
+
+def apply_deletions(house_id, plan):
+    for item in plan:
+        kind, key = item["kind"], item["id"]
+        if kind == "unit":
+            unit = current_unit(house_id, key, item.get("version"))
+            table, message = BoilerUnit.__table__, UNIT_BLOCKED
+        else:
+            unit = current_unit(house_id, item["unit_id"], item.get("unit_version"))
+            current_detail(unit.id, kind, key, item.get("version"))
+            table, message = DETAIL_TABLES[kind], DETAIL_BLOCKED
+        blocked = check_deletion(table, key, message)
+        if blocked:
+            return blocked
+        if kind == "unit":
+            db.session.delete(unit)
+            db.session.flush()
+        else:
+            db.session.execute(table.delete().where(table.c.id == key, table.c.boiler_unit_id == unit.id))
 
 
 @facilities_bp.route("/boiler-houses/<int(signed=True):house_id>/units/<int(signed=True):unit_id>/"
@@ -391,14 +434,11 @@ def delete_detail(house_id, unit_id, key, detail_id):
     record = current_detail(unit_id, key, detail_id, request.form.get("version"))
     table = DETAIL_TABLES[key]
     if request.method == "POST":
-        try:
-            db.session.execute(table.delete().where(table.c.id == detail_id, table.c.boiler_unit_id == unit_id))
-            db.session.commit()
-        except IntegrityError:
-            db.session.rollback()
-            return {"message": "Удаление невозможно. У записи есть связанные данные.",
-                    "references": deletion_references(table, detail_id)}, 409
-        return {"message": "Запись удалена."}
+        return check_deletion(table, detail_id, DETAIL_BLOCKED) or {
+            "deletion": {"kind": key, "id": detail_id, "version": unit_version(record, table),
+                         "unit_id": unit_id, "unit_version": unit_version(vars(unit))},
+            "label": f"{TITLES[table.name]} № {detail_id} · Котлоагрегат № {unit_id}",
+        }
     return render_template(
         "facilities/unit_delete.html", house=db.session.get(BoilerHouse, house_id), row=unit,
         model=db.session.get(BoilerModel, unit.boiler_model_id), detail=record, kind=key,
@@ -411,14 +451,14 @@ def delete_detail(house_id, unit_id, key, detail_id):
 def delete_unit(house_id, unit_id):
     unit = current_unit(house_id, unit_id, request.form.get("version"))
     if request.method == "POST":
-        try:
-            db.session.delete(unit)
-            db.session.commit()
-        except IntegrityError:
-            db.session.rollback()
-            return {"message": "Удаление невозможно. У котлоагрегата есть связанные записи.",
-                    "references": deletion_references(BoilerUnit.__table__, unit_id)}, 409
-        return {"message": "Котлоагрегат удалён."}
+        excluded = defaultdict(list)
+        for item in deletion_plan():
+            if item["kind"] != "unit" and item["unit_id"] == unit_id:
+                excluded[DETAIL_TABLES[item["kind"]].name].append(item["id"])
+        return check_deletion(BoilerUnit.__table__, unit_id, UNIT_BLOCKED, excluded) or {
+            "deletion": {"kind": "unit", "id": unit_id, "version": unit_version(vars(unit))},
+            "label": f"Котлоагрегат № {unit_id}" + (f" · Инв. {unit.inventory_number}" if unit.inventory_number else ""),
+        }
     model = db.session.get(BoilerModel, unit.boiler_model_id)
     return render_template("facilities/unit_delete.html", house=db.session.get(BoilerHouse, house_id),
                            row=unit, model=model, version=unit_version(vars(unit)))
@@ -443,12 +483,38 @@ def stale_data(error):
 @facilities_bp.post("/enterprises/<int(signed=True):enterprise_id>/boiler-houses")
 @facilities_bp.post("/boiler-houses/<int(signed=True):house_id>/save")
 def save_house(enterprise_id=None, house_id=None):
+    # Every early return (validation, duplicate confirmation or stale data)
+    # must also undo any deletions and catalog inserts in this submission.
+    try:
+        result, status = save_changes(enterprise_id, house_id)
+        if status < 400:
+            db.session.commit()
+        return result, status
+    except (IntegrityError, DataError):
+        return {"message": "Не удалось сохранить изменения. Проверьте значения и связанные записи."}, 422
+    finally:
+        if db.session().in_transaction():
+            db.session.rollback()
+
+
+def save_changes(enterprise_id, house_id):
+    plan = deletion_plan()
+    deleting_house = request.form.get("delete_house") == "1"
     if house_id is None:
+        if plan or deleting_house:
+            abort(400)
         if not -(2**63) <= enterprise_id < 2**63 or db.session.get(Enterprise, enterprise_id) is None:
             abort(404)
         house = BoilerHouse(enterprise_id=enterprise_id)
     else:
         house = current_house(house_id)
+        blocked = apply_deletions(house_id, plan)
+        if blocked:
+            return blocked
+        if deleting_house:
+            if request.form.getlist("unit_changes"):
+                abort(400)
+            return remove_house(house)
 
     mini_chp = request.form.get("is_mini_chp", "1" if house.is_mini_chp else "0")
     values = {}
@@ -464,17 +530,20 @@ def save_house(enterprise_id=None, house_id=None):
     changes = request.form.getlist("unit_changes")
     if changes and house_id is None:
         abort(400)
-    pending, error = prepare_units(house_id, changes)
+    catalogs = CatalogDrafts()
+    pending, error = prepare_units(house_id, changes, catalogs)
     if error:
         return error, 422
-    matches = object_matches(BoilerHouse.__table__, [{**vars(house), **values}]) if values else []
+    matches = catalogs.matches
+    if values:
+        matches.extend(object_matches(BoilerHouse.__table__, [{**vars(house), **values}]))
     matches.extend(object_matches(BoilerUnit.__table__, [
         {**vars(unit), **fields} for unit, fields, _ in pending if fields
-    ]))
+    ], draft_keys=catalogs.created.values()))
     for unit, _, details in pending:
         for key, records in details.items():
             if unit.id is not None or len(records) > 1:
-                matches.extend(object_matches(DETAIL_TABLES[key], records))
+                matches.extend(object_matches(DETAIL_TABLES[key], records, draft_keys=catalogs.created.values()))
     confirmation = confirmation_required(matches)
     if confirmation:
         return {
@@ -488,51 +557,47 @@ def save_house(enterprise_id=None, house_id=None):
     for key, value in values.items():
         setattr(house, key, value)
     db.session.add(house)
-    try:
-        db.session.flush()
-        for unit, _, details in pending:
-            for key, records in details.items():
-                table = DETAIL_TABLES[key]
-                additions = []
-                for record in records:
-                    if "id" in record:
-                        stmt = table.update().where(table.c.id == record["id"], table.c.boiler_unit_id == unit.id)
-                        db.session.execute(stmt.values({c.name: record[c.name] for c in DETAIL_COLUMNS[key]}))
-                    else:
-                        additions.append({**record, "boiler_unit_id": unit.id})
-                if additions:
-                    db.session.execute(table.insert(), additions)
-        result = {
-            "url": url_for("facilities.general", house_id=house.id),
-            "units_url": url_for("facilities.units", house_id=house.id),
-            "saved_unit_ids": [unit.id for unit, _, _ in pending],
-            "name": house.name,
-            "message": "Котельная добавлена." if house_id is None else "Изменения сохранены.",
-        }
-        db.session.commit()
-    except (IntegrityError, DataError):
-        db.session.rollback()
-        if pending:
-            return {"message": "Не удалось сохранить изменения. Проверьте данные котельной и котлоагрегатов."}, 422
-        return {"message": "Не удалось сохранить котельную. Проверьте данные и выбранное предприятие."}, 422
+    db.session.flush()
+    for unit, _, details in pending:
+        for key, records in details.items():
+            table = DETAIL_TABLES[key]
+            additions = []
+            for record in records:
+                if "id" in record:
+                    stmt = table.update().where(table.c.id == record["id"], table.c.boiler_unit_id == unit.id)
+                    db.session.execute(stmt.values({c.name: record[c.name] for c in DETAIL_COLUMNS[key]}))
+                else:
+                    additions.append({**record, "boiler_unit_id": unit.id})
+            if additions:
+                db.session.execute(table.insert(), additions)
+    result = {
+        "url": url_for("facilities.general", house_id=house.id),
+        "units_url": url_for("facilities.units", house_id=house.id),
+        "saved_unit_ids": [unit.id for unit, _, _ in pending],
+        "name": house.name,
+        "message": "Котельная добавлена." if house_id is None else "Изменения сохранены.",
+    }
     return result, 201 if house_id is None else 200
 
 
 @facilities_bp.post("/boiler-houses/<int(signed=True):house_id>/delete")
 def delete_house(house_id):
-    house = current_house(house_id)
+    current_house(house_id)
+    excluded = {"boiler_units": [item["id"] for item in deletion_plan() if item["kind"] == "unit"]}
+    return check_deletion(BoilerHouse.__table__, house_id, HOUSE_BLOCKED, excluded) or {"can_delete": True}
+
+
+def remove_house(house):
+    house_id = house.id
+    blocked = check_deletion(BoilerHouse.__table__, house_id, HOUSE_BLOCKED)
+    if blocked:
+        return blocked
     enterprise_id = house.enterprise_id
-    try:
-        db.session.delete(house)
-        db.session.flush()
-        has_houses = db.session.scalar(sa.select(sa.exists().where(BoilerHouse.enterprise_id == enterprise_id)))
-        db.session.commit()
-    except IntegrityError:
-        db.session.rollback()
-        return {"message": "Удаление невозможно. У котельной есть связанные записи.",
-                "references": deletion_references(BoilerHouse.__table__, house_id)}, 409
+    db.session.delete(house)
+    db.session.flush()
+    has_houses = db.session.scalar(sa.select(sa.exists().where(BoilerHouse.enterprise_id == enterprise_id)))
     return {
         "message": "Котельная удалена.",
         "url": url_for("facilities.enterprise_general", enterprise_id=enterprise_id),
         "has_houses": has_houses,
-    }
+    }, 200

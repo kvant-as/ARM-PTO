@@ -124,6 +124,7 @@ function openChoices(field) {
             const data = await fetchWithSkeleton(url, {target: list, layout: "choices", signal, format: "json"});
             if (signal.aborted) return;
             page = data.page;
+            if (page === 1 && catalogDrafts) data.options.unshift(...catalogDrafts.options(field, query));
             const options = data.options.map(([code, label], index) => {
                 const option = document.createElement("div");
                 option.id = "choice-" + index;

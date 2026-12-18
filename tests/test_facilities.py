@@ -2,6 +2,7 @@ import json
 import re
 import unittest
 from decimal import Decimal
+from io import BytesIO
 
 import sqlalchemy as sa
 
@@ -331,7 +332,11 @@ class FacilitiesTest(unittest.TestCase):
         self.assertEqual(self.client.post(wrong_house, data=self.form_tokens(delete)).status_code, 404)
         self.assertEqual(self.client.post(delete).status_code, 400)
         self.assertIn("003", self.client.get(delete).get_data(as_text=True))
-        self.assertEqual(self.client.post(delete, data=self.form_tokens(delete)).status_code, 200)
+        staged = self.client.post(delete, data=self.form_tokens(delete))
+        self.assertEqual(staged.status_code, 200)
+        self.assertEqual(self.client.get(delete).status_code, 200)
+        result = self.client.post(save, data={**token, "deletion": json.dumps(staged.json["deletion"])})
+        self.assertEqual(result.status_code, 200)
         self.assertEqual(self.client.get(delete).status_code, 404)
         self.assertIsNotNone(db.session.get(BoilerHouse, 1))
 
@@ -463,11 +468,113 @@ class FacilitiesTest(unittest.TestCase):
             wrong_parent = {**token, "unit_version": other["version"]}
             self.assertEqual(self.client.post(f"{base}2/{key}/1/delete", data=wrong_parent).status_code, 404)
             self.assertEqual(self.client.post(path.replace("houses/1", "houses/2"), data=token).status_code, 404)
-            self.assertEqual(self.client.post(path, data=token).status_code, 200)
+            staged = self.client.post(path, data=token)
+            self.assertEqual(staged.status_code, 200)
+            self.assertIsNotNone(db.session.get(model, 1))
+            result = self.client.post("/facilities/boiler-houses/1/save", data={
+                **self.token, "deletion": json.dumps(staged.json["deletion"]),
+            })
+            self.assertEqual(result.status_code, 200)
             self.assertIsNone(db.session.get(model, 1))
             self.assertEqual(self.client.post(path, data=token).status_code, 404)
         self.assertIsNotNone(db.session.get(BoilerUnit, 1))
         self.assertIsNotNone(db.session.get(Document, 1))
+
+    def test_deletion_plan_is_explicit_and_atomic(self):
+        base, _, _ = self.saved_details()
+        db.session.execute(sa.text("PRAGMA foreign_keys=ON"))
+        changes = {**self.token, "deletion": []}
+        save = "/facilities/boiler-houses/1/save"
+        for kind in ("fuels", "flushes", "tests"):
+            path = base + f"1/{kind}/1/delete"
+            staged = self.client.post(path, data=self.form_tokens(path))
+            changes["deletion"].append(json.dumps(staged.json["deletion"]))
+        unit = base + "1/delete"
+        staged = self.client.post(unit, data={**self.form_tokens(unit), "deletion": changes["deletion"]})
+        self.assertEqual(staged.status_code, 200)
+        changes["deletion"].append(json.dumps(staged.json["deletion"]))
+        self.assertEqual(self.client.post("/facilities/boiler-houses/1/delete", data=changes).status_code, 200)
+        for model in (BoilerHouse, BoilerUnit, BoilerFuel, BoilerFlush, BoilerPerformanceTest):
+            self.assertIsNotNone(db.session.get(model, 1))
+
+        # A partial plan must neither cascade nor commit the preceding deletions.
+        partial = changes["deletion"][:2] + changes["deletion"][3:]
+        blocked = self.client.post(save, data={**changes, "deletion": partial})
+        self.assertEqual(blocked.status_code, 409)
+        self.assertIn("boiler_performance_tests", blocked.json["references"])
+        self.assertIsNotNone(db.session.get(BoilerFuel, 1))
+        failed = self.client.post(save, data={**changes, "name": ""})
+        self.assertEqual(failed.status_code, 422)
+        self.assertIsNotNone(db.session.get(BoilerUnit, 1))
+        self.assertIsNotNone(db.session.get(BoilerFlush, 1))
+        changes["deletion"].reverse()
+        saved = self.client.post(save, data={**changes, "delete_house": "1"})
+        self.assertEqual(saved.status_code, 200)
+        for model in (BoilerHouse, BoilerUnit, BoilerFuel, BoilerFlush, BoilerPerformanceTest):
+            self.assertIsNone(db.session.get(model, 1))
+        self.assertIsNotNone(db.session.get(Document, 1))
+
+    def test_staged_deletion_rechecks_version_and_house(self):
+        base, _, _ = self.saved_details()
+        path = base + "1/flushes/1/delete"
+        staged = self.client.post(path, data=self.form_tokens(path))
+        deletion = json.dumps(staged.json["deletion"])
+        other = self.form_tokens("/facilities/boiler-houses/2/general")
+        self.assertEqual(self.client.post("/facilities/boiler-houses/2/save", data={
+            **other, "deletion": deletion,
+        }).status_code, 404)
+        flush = db.session.get(BoilerFlush, 1)
+        flush.is_boiler_flush = True
+        db.session.commit()
+        save = "/facilities/boiler-houses/1/save"
+        self.assertEqual(self.client.post(save, data={**self.token, "deletion": deletion}).status_code, 409)
+        self.assertIsNotNone(db.session.get(BoilerFlush, 1))
+        for invalid in ("oops", "{}", [deletion, deletion]):
+            self.assertEqual(self.client.post(save, data={**self.token, "deletion": invalid}).status_code, 400)
+
+    def test_catalog_drafts_share_the_save_transaction(self):
+        self.detail_fixture()
+        unit = {**self.new_unit, "boiler_type_id": "draft-1"}
+        drafts = {"draft-1": json.dumps({"name": "Новый тип"}), "draft-2": json.dumps({"name": "Лишний"})}
+        bad = self.save_details(unit, {**self.rni, "conducted_at": "bad"}, **drafts)
+        self.assertEqual(bad.status_code, 422)
+        self.assertEqual(db.session.query(BoilerType).count(), 1)
+        result = self.save_details(unit, {**self.rni, "document_id": "draft-3"}, **drafts, **{
+            "draft-3": ["{}", (BytesIO(b"new-document"), "test.pdf")],
+        })
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(db.session.query(BoilerType).count(), 2)
+        self.assertEqual(db.session.get(BoilerType, db.session.get(BoilerUnit, 1).boiler_type_id).name, "Новый тип")
+        doc_id = db.session.get(BoilerPerformanceTest, 1).document_id
+        self.assertEqual(db.session.get(Document, doc_id).content, b"new-document")
+
+    def test_duplicate_confirmation_does_not_commit_drafts_or_deletions(self):
+        base, _, _ = self.saved_details()
+        path = base + "1/flushes/1/delete"
+        staged = self.client.post(path, data=self.form_tokens(path))
+        data = {
+            **self.token, "deletion": json.dumps(staged.json["deletion"]),
+            "draft-1": json.dumps({"name": "Новый тип"}),
+            "unit_changes": [json.dumps({**self.new_unit, "boiler_type_id": "draft-1"})] * 2,
+        }
+        save = "/facilities/boiler-houses/1/save"
+        response = self.client.post(save, data=data)
+        self.assertEqual(response.status_code, 409)
+        self.assertIsNotNone(db.session.get(BoilerFlush, 1))
+        self.assertEqual(db.session.query(BoilerType).count(), 1)
+        self.assertEqual(db.session.query(BoilerUnit).count(), 1)
+        data["duplicate_confirmation"] = response.json["duplicate_confirmation"]
+        self.assertEqual(self.client.post(save, data=data).status_code, 200)
+        self.assertIsNone(db.session.get(BoilerFlush, 1))
+        self.assertEqual(db.session.query(BoilerType).count(), 2)
+        self.assertEqual(db.session.query(BoilerUnit).count(), 3)
+
+    def test_catalog_draft_form_cannot_write_directly(self):
+        self.detail_fixture()
+        path = "/admin/boiler_types/new?related=1&draft=1"
+        self.assertIn("Добавить в черновик", self.client.get(path).get_data(as_text=True))
+        self.assertEqual(self.client.post(path, data={**self.token, "name": "Новый тип"}).status_code, 400)
+        self.assertIsNone(db.session.scalar(sa.select(BoilerType).where(BoilerType.name == "Новый тип")))
 
     def test_check_fuel_uniqueness_after_edits(self):
         _, unit, rows = self.saved_details()
@@ -564,7 +671,10 @@ class FacilitiesTest(unittest.TestCase):
         self.assertEqual(house.registration_number, "А-12")
         for action in ("save", "delete"):
             self.assertEqual(self.client.post(base + action, data=original).status_code, 409)
-        deleted = self.client.post(base + "delete", data=self.form_tokens(path))
+        staged = self.client.post(base + "delete", data=self.form_tokens(path))
+        self.assertTrue(staged.json["can_delete"])
+        self.assertEqual(self.client.get(path).status_code, 200)
+        deleted = self.client.post(base + "save", data={**self.form_tokens(path), "delete_house": "1"})
         self.assertEqual(deleted.status_code, 200)
         self.assertFalse(deleted.json["has_houses"])
         self.assertEqual(self.client.get(path).status_code, 404)

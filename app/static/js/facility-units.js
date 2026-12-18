@@ -123,6 +123,7 @@ function setupUnitTable() {
 async function reloadSavedUnits(selectedId) {
     const url = unitsUrl;
     const {scrollTop, scrollLeft} = unitsInfo;
+    resetDrafts();
     resetUnits();
     preferredUnitId = selectedId;
     await loadUnits();
@@ -137,8 +138,8 @@ function cellValue(input) {
 }
 
 function reflectUnitChanges() {
-    const changed = unitsPanel.querySelector(".unit-dirty");
-    dirty = houseDirty || !!changed;
+    const changed = deletions.length || unitsPanel.querySelector(".unit-dirty");
+    dirty = deletingHouse || houseDirty || !!changed;
     unitsHint.textContent = changed ? "Есть несохранённые изменения" : "";
     notifyAction();
 }
@@ -151,12 +152,12 @@ function editCell(event) {
         const label = button.querySelector("span");
         button.title = input.value ? label.textContent : "Выберите из списка";
         const parts = label.textContent.split(" · ");
-        if (input.name === "boiler_model_id" || input.name === "burner_id") parts.pop();
+        if (parts.length > 2 && (input.name === "boiler_model_id" || input.name === "burner_id")) parts.pop();
         label.textContent = input.value ? parts.slice(1).join(" · ") || "№ " + input.value : "—";
         if (input.name === "document_id") {
             const link = input.closest("td").querySelector("[data-download]");
-            link.hidden = !input.value;
-            if (input.value) link.href = link.dataset.download.replace("/0/", "/" + input.value + "/");
+            link.hidden = !input.value || input.value.startsWith("draft-");
+            if (!link.hidden) link.href = link.dataset.download.replace("/0/", "/" + input.value + "/");
             else link.removeAttribute("href");
         }
     }
@@ -199,10 +200,7 @@ unitsInfo.addEventListener("click", event => {
         addUnit.focus({preventScroll: true});
     }
     if (!row.dataset.unit) return removeRow();
-    openEditor(button.dataset.deleteUnit, button, result => {
-        removeRow();
-        notifyAction(result.message);
-    });
+    stageRowDeletion(button.dataset.deleteUnit, button, removeRow);
 });
 
 function changedDetails(row) {
@@ -232,7 +230,8 @@ function previewUnitRow(row, title) {
             before = original.split("-").reverse().join(".");
             after = after.split("-").reverse().join(".");
         } else if (input.type === "hidden") {
-            const label = (code, text) => !code ? "" : text === "№ " + code ? text : text + " · № " + code;
+            const label = (code, text) => !code ? "" : code.startsWith("draft-") ? text + " · Новая запись"
+                : text === "№ " + code ? text : text + " · № " + code;
             before = label(original, input.dataset.originalLabel);
             after = label(value, control.querySelector("span").textContent);
         }
@@ -276,10 +275,7 @@ unitsBottom.addEventListener("click", event => {
         unitsBottom.querySelector("[data-add-detail]:not([hidden])").focus({preventScroll: true});
     }
     if (!button.dataset.deleteDetail) return removeRow();
-    openEditor(button.dataset.deleteDetail, button, result => {
-        removeRow();
-        notifyAction(result.message);
-    });
+    stageRowDeletion(button.dataset.deleteDetail, button, removeRow);
 });
 
 const divider = document.querySelector("#units-divider");

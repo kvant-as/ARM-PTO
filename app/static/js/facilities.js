@@ -202,6 +202,7 @@ function highlightObject(button) {
 }
 
 function showObject(url, kind, {withoutHouses = false, units} = {}) {
+    resetDrafts();
     resetUnits();
     unitsUrl = units;
     selectedUrl = url;
@@ -385,6 +386,7 @@ function confirmHouseAction(action, form, onConfirm) {
 }
 
 function refreshData() {
+    resetDrafts();
     houseDirty = dirty = false;
     notifyAction();
     loadTree(false, true);
@@ -418,6 +420,14 @@ function previewGroup(title, changes) {
 function prepareSave(form) {
     for (const group of [...previewTable.tBodies]) group.remove();
     const data = new FormData(form);
+    appendDeletions(data);
+    const removed = deletions.map(({label}) => ["Удаление", label, "Будет удалено"]);
+    if (deletingHouse) {
+        data.set("delete_house", "1");
+        removed.push(["Удаление", "Котельная № " + form.dataset.id, "Будет удалена"]);
+    }
+    if (removed.length) previewGroup("Удаляемые записи", removed);
+    if (deletingHouse) return {data, changedRows: []};
     const changes = [];
     const creating = !form.dataset.id;
     for (const field of form.querySelectorAll(".house-fields [name]")) {
@@ -447,7 +457,8 @@ function prepareSave(form) {
         values.details = changedDetails(row).map(detail => previewUnitRow(detail, title));
         data.append("unit_changes", JSON.stringify(values));
     }
-    if (!changes.length && !changedRows.length) return null;
+    if (!changes.length && !changedRows.length && !deletions.length) return null;
+    catalogDrafts.append(data);
     return {data, changedRows, unitsOnly: !changes.length};
 }
 
@@ -472,19 +483,21 @@ function showUnitError(row, name, detailIndex) {
 
 async function writeHouse(form, save) {
     if (writing) return;
-    const deleting = !save;
+    const checkingDeletion = !save;
     const {data, changedRows, unitsOnly} = save || {data: new FormData(form), changedRows: []};
+    if (checkingDeletion) appendDeletions(data);
     writing = true;
     actions.inert = true;
     document.querySelector(".facilities").inert = true;
-    notifyAction(deleting ? "Удаление…" : "Сохранение…");
+    notifyAction(checkingDeletion ? "Проверка связанных записей…" : "Сохранение…");
     try {
-        const response = await fetch(deleting ? form.dataset.delete : form.action, {method: "POST", body: data});
+        const response = await fetch(checkingDeletion ? form.dataset.delete : form.action, {method: "POST", body: data});
         const result = await response.json().catch(() => ({}));
         if (!response.ok) {
-            if (deleting && result.references) {
+            if (result.references) {
                 notifyAction();
                 const dialog = document.querySelector("#blocked-house-dialog");
+                dialog.querySelector("h2").textContent = result.message;
                 dialog.querySelector("p").textContent = form.elements.namedItem("name").defaultValue + " · № " + form.dataset.id;
                 dialog.querySelector(".blocked-records").innerHTML = result.references;
                 dialog.showModal();
@@ -515,6 +528,12 @@ async function writeHouse(form, save) {
             notifyAction(result.message || fallback, true);
             return;
         }
+        if (checkingDeletion && result.can_delete) {
+            setHouseDeletion(true);
+            dirty = true;
+            notifyAction("Котельная отмечена на удаление. Нажмите «Сохранить», чтобы удалить её.");
+            return;
+        }
         if (!result.url) throw new Error();
         houseDirty = dirty = false;
         const selectedId = result.saved_unit_ids?.[changedRows.indexOf(selectedUnit)] ?? selectedUnit?.dataset.unit;
@@ -523,7 +542,7 @@ async function writeHouse(form, save) {
             await reloadSavedUnits(selectedId);
             return;
         }
-        if (deleting) {
+        if (deletingHouse) {
             if (!showAll.checked && !result.has_houses) showObject(null);
             else showObject(result.url, "enterprise", {withoutHouses: !result.has_houses});
         } else {
@@ -547,6 +566,12 @@ saveHouse.onclick = () => {
     const form = generalInfo.querySelector("form");
     if (!form) {
         notifyAction("Для сохранения выберите котельную или добавьте новую.");
+        return;
+    }
+    if (deletingHouse) {
+        const save = prepareSave(form);
+        confirmHouseAction("save", form, () => writeHouse(form, save));
+        previewTable.parentElement.scrollTop = 0;
         return;
     }
     if (!form.checkValidity()) {

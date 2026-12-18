@@ -296,6 +296,8 @@ def data(name):
 def edit(name, key=None):
     table = table_for(name)
     related = key is None and request.args.get("related") == "1"
+    if related and request.args.get("draft") == "1" and request.method == "POST":
+        abort(400, "Черновик можно сохранить только вместе с технологическим объектом.")
     fragment = request.args.get("fragment") == "1"
     if key is not None and request.method == "GET" and not fragment:
         get_row(table, key, only_id=True)
