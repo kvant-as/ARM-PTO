@@ -12,7 +12,8 @@
     <div class="boiler-houses">
         {% for house in houses[enterprise.id] %}
         <button type="button" data-house="{{ house.id }}" data-general="{{ url_for('facilities.general', house_id=house.id) }}"
-                data-units="{{ url_for('facilities.units', house_id=house.id) }}">
+                data-units="{{ url_for('facilities.units', house_id=house.id) }}"
+                data-equipment="{{ url_for('facilities.equipment', house_id=house.id) }}">
             {{ icon('factory', 17) }}<span>{{ tree_label(house, 'Котельная') }}</span>
         </button>
         {% else %}

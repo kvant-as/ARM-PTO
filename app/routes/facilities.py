@@ -10,7 +10,7 @@ from sqlalchemy.orm import aliased
 from app.extensions import db
 from app.models import (
     Agency, BoilerFlush, BoilerFuel, BoilerHouse, BoilerModel, BoilerPerformanceTest,
-    BoilerType, BoilerUnit, BurnerModel, Enterprise, MeasurementUnit, Territory,
+    BoilerType, BoilerUnit, BurnerModel, Enterprise, MeasurementUnit, Meter, Pump, Territory,
 )
 from app.routes.admin import (
     display, field_type, is_local_request, normalized_text, parse_value, private_response, search_options,
@@ -51,9 +51,11 @@ DETAIL_TABLES = {
     "tests": BoilerPerformanceTest.__table__,
     "flushes": BoilerFlush.__table__,
 }
-DETAIL_COLUMNS = {
-    key: [c for c in table.c if c.name not in ("id", "boiler_unit_id")]
-    for key, table in DETAIL_TABLES.items()
+EQUIPMENT_TABLES = {"pumps": Pump.__table__, "meters": Meter.__table__}
+ROW_TABLES = {**DETAIL_TABLES, **EQUIPMENT_TABLES}
+ROW_COLUMNS = {
+    key: [c for c in table.c if c.name not in ("id", "boiler_unit_id", "boiler_house_id")]
+    for key, table in ROW_TABLES.items()
 }
 
 
@@ -125,7 +127,7 @@ def enterprise_tree(show_all=False, query="", offset=0, limit=PAGE_SIZE, sort=""
 @facilities_bp.get("/")
 def index():
     return render_template(
-        "facilities/index.html", house_fields=HOUSE_FIELDS, detail_columns=DETAIL_COLUMNS,
+        "facilities/index.html", house_fields=HOUSE_FIELDS, detail_columns=ROW_COLUMNS,
         labels=LABELS, titles=TITLES, field_type=field_type, **enterprise_tree(),
     )
 
@@ -191,15 +193,16 @@ def general(house_id):
 
 
 def detail_query(key):
-    table = DETAIL_TABLES[key]
+    table = ROW_TABLES[key]
     stmt = sa.select(table)
-    for column in DETAIL_COLUMNS[key]:
+    for column in ROW_COLUMNS[key]:
         if column.foreign_keys:
             target = next(iter(column.foreign_keys)).column.table
-            if "name" in target.c:
+            label = target.c.get("name", target.c.get("brand"))
+            if label is not None:
                 stmt = stmt.outerjoin(target, column == target.c.id).add_columns(
-                    target.c.name.label(column.name + "_label"))
-        if isinstance(column.type, sa.DateTime):
+                    label.label(column.name + "_label"))
+        if isinstance(column.type, sa.DateTime) and key in DETAIL_TABLES:
             stmt = stmt.order_by(column.desc())
     return stmt.order_by(table.c.id)
 
@@ -244,8 +247,23 @@ def units(house_id):
         abort(404)
     return render_template(
         "facilities/units.html", units=rows, house_id=house_id, columns=UNIT_COLUMNS,
-        details=unit_details([row.id for row in rows]), detail_columns=DETAIL_COLUMNS, detail_tables=DETAIL_TABLES,
+        details=unit_details([row.id for row in rows]), detail_columns=ROW_COLUMNS, detail_tables=DETAIL_TABLES,
         labels=UNIT_LABELS, titles=TITLES, field_type=field_type, unit_version=unit_version,
+    )
+
+
+@facilities_bp.get("/boiler-houses/<int(signed=True):house_id>/equipment")
+def equipment(house_id):
+    if not -(2**31) <= house_id < 2**31 or db.session.get(BoilerHouse, house_id) is None:
+        abort(404)
+    records = {
+        key: db.session.execute(detail_query(key).where(table.c.boiler_house_id == house_id)).mappings().all()
+        for key, table in EQUIPMENT_TABLES.items()
+    }
+    return render_template(
+        "facilities/equipment.html", records=records, house_id=house_id,
+        detail_columns=ROW_COLUMNS, detail_tables=EQUIPMENT_TABLES,
+        labels=LABELS, titles=TITLES, field_type=field_type, unit_version=unit_version,
     )
 
 
@@ -268,13 +286,17 @@ def current_unit(house_id, unit_id, version=None):
     return unit
 
 
-def current_detail(unit_id, key, detail_id, version):
-    if key not in DETAIL_TABLES or not -(2**31) <= detail_id < 2**31:
+def row_parent(key):
+    return "boiler_house_id" if key in EQUIPMENT_TABLES else "boiler_unit_id"
+
+
+def current_detail(parent_id, key, detail_id, version):
+    if not -(2**31) <= parent_id < 2**31 or not -(2**31) <= detail_id < 2**31:
         abort(404)
-    table = DETAIL_TABLES[key]
+    table = ROW_TABLES[key]
     stmt = sa.select(table).with_for_update() if request.method == "POST" else detail_query(key)
     row = db.session.execute(stmt.where(
-        table.c.boiler_unit_id == unit_id, table.c.id == detail_id,
+        table.c[row_parent(key)] == parent_id, table.c.id == detail_id,
     )).mappings().one_or_none()
     if row is None:
         abort(404)
@@ -283,7 +305,7 @@ def current_detail(unit_id, key, detail_id, version):
     return row
 
 
-def prepare_details(unit, records, catalogs):
+def prepare_details(parent_id, records, catalogs, tables):
     if not isinstance(records, list):
         abort(400)
     pending = defaultdict(list)
@@ -293,25 +315,26 @@ def prepare_details(unit, records, catalogs):
         if not isinstance(record, dict) or not all(isinstance(v, str) for v in record.values()):
             abort(400)
         key = record.get("kind")
-        if key not in DETAIL_TABLES:
+        if key not in tables:
             abort(400)
-        values = {"boiler_unit_id": unit.id}
+        values = {row_parent(key): parent_id}
         if record.get("id"):
             try:
                 detail_id = int(record["id"])
             except ValueError:
                 abort(400)
-            if unit.id is None or (key, detail_id) in seen:
+            if parent_id is None or (key, detail_id) in seen:
                 abort(400)
             seen.add((key, detail_id))
-            values.update(current_detail(unit.id, key, detail_id, record.get("version")))
+            values.update(current_detail(parent_id, key, detail_id, record.get("version")))
         try:
-            for column in DETAIL_COLUMNS[key]:
+            for column in ROW_COLUMNS[key]:
                 name = column.name
                 if name in values and name not in record:
                     continue
                 value = catalogs.value(column, record)
-                if isinstance(column.type, sa.DateTime) and name in values and len(record[name]) == 10:
+                if (isinstance(column.type, sa.DateTime) and value is not None
+                        and values.get(name) is not None and len(record[name]) == 10):
                     # The editor changes the date only. Keep the recorded time.
                     value = values[name].replace(year=value.year, month=value.month, day=value.day)
                 values[name] = value
@@ -324,8 +347,8 @@ def prepare_details(unit, records, catalogs):
                               "message": "Такой вид топлива с тем же признаком уже добавлен."}
             fuels[identity] = index
         pending[key].append(values)
-    if fuels and unit.id is not None:
-        stmt = sa.select(BoilerFuel).where(BoilerFuel.boiler_unit_id == unit.id)
+    if fuels and parent_id is not None:
+        stmt = sa.select(BoilerFuel).where(BoilerFuel.boiler_unit_id == parent_id)
         for fuel in db.session.scalars(stmt):
             identity = (fuel.fuel_type_id, fuel.is_primary)
             if ("fuels", fuel.id) not in seen and identity in fuels:
@@ -368,7 +391,7 @@ def prepare_units(house_id, changes, catalogs):
                 values[name] = catalogs.value(column, data)
             except ValueError as exc:
                 return [], {"unit_index": index, "field": name, "message": f"{UNIT_LABELS[name]} — {exc}."}
-        details, error = prepare_details(unit, records, catalogs)
+        details, error = prepare_details(unit.id, records, catalogs, DETAIL_TABLES)
         if error:
             return [], {"unit_index": index, **error}
         pending.append((unit, values, details))
@@ -382,11 +405,11 @@ def deletion_plan():
         try:
             item = json.loads(raw)
             kind, key = item["kind"], item["id"]
-            if not isinstance(kind, str) or (kind != "unit" and kind not in DETAIL_TABLES):
+            if not isinstance(kind, str) or (kind != "unit" and kind not in ROW_TABLES):
                 abort(400)
             if type(key) is not int or not -(2**31) <= key < 2**31 or (kind, key) in seen:
                 abort(400)
-            if kind != "unit" and type(item["unit_id"]) is not int:
+            if kind in DETAIL_TABLES and type(item["unit_id"]) is not int:
                 abort(400)
         except (ValueError, KeyError, TypeError):
             abort(400)
@@ -414,9 +437,11 @@ def apply_deletions(house_id, plan):
             unit = current_unit(house_id, key, item.get("version"))
             table, message = BoilerUnit.__table__, UNIT_BLOCKED
         else:
-            unit = current_unit(house_id, item["unit_id"], item.get("unit_version"))
-            current_detail(unit.id, kind, key, item.get("version"))
-            table, message = DETAIL_TABLES[kind], DETAIL_BLOCKED
+            parent_id = house_id
+            if kind in DETAIL_TABLES:
+                parent_id = current_unit(house_id, item["unit_id"], item.get("unit_version")).id
+            current_detail(parent_id, kind, key, item.get("version"))
+            table, message = ROW_TABLES[kind], DETAIL_BLOCKED
         blocked = check_deletion(table, key, message)
         if blocked:
             return blocked
@@ -424,12 +449,31 @@ def apply_deletions(house_id, plan):
             db.session.delete(unit)
             db.session.flush()
         else:
-            db.session.execute(table.delete().where(table.c.id == key, table.c.boiler_unit_id == unit.id))
+            db.session.execute(table.delete().where(table.c.id == key, table.c[row_parent(kind)] == parent_id))
+
+
+@facilities_bp.route("/boiler-houses/<int(signed=True):house_id>/equipment/"
+                     "<key>/<int(signed=True):detail_id>/delete", methods=["GET", "POST"])
+def delete_equipment(house_id, key, detail_id):
+    if key not in EQUIPMENT_TABLES:
+        abort(404)
+    record = current_detail(house_id, key, detail_id, request.form.get("version"))
+    table = EQUIPMENT_TABLES[key]
+    version = unit_version(record, table)
+    if request.method == "POST":
+        return check_deletion(table, detail_id, DETAIL_BLOCKED) or {
+            "deletion": {"kind": key, "id": detail_id, "version": version},
+            "label": f"{TITLES[key]} № {detail_id}",
+        }
+    return render_template("facilities/unit_delete.html", house=db.session.get(BoilerHouse, house_id),
+                           detail=record, kind=key, version=version)
 
 
 @facilities_bp.route("/boiler-houses/<int(signed=True):house_id>/units/<int(signed=True):unit_id>/"
                      "<key>/<int(signed=True):detail_id>/delete", methods=["GET", "POST"])
 def delete_detail(house_id, unit_id, key, detail_id):
+    if key not in DETAIL_TABLES:
+        abort(404)
     unit = current_unit(house_id, unit_id, request.form.get("unit_version"))
     record = current_detail(unit_id, key, detail_id, request.form.get("version"))
     table = DETAIL_TABLES[key]
@@ -453,7 +497,7 @@ def delete_unit(house_id, unit_id):
     if request.method == "POST":
         excluded = defaultdict(list)
         for item in deletion_plan():
-            if item["kind"] != "unit" and item["unit_id"] == unit_id:
+            if item["kind"] in DETAIL_TABLES and item["unit_id"] == unit_id:
                 excluded[DETAIL_TABLES[item["kind"]].name].append(item["id"])
         return check_deletion(BoilerUnit.__table__, unit_id, UNIT_BLOCKED, excluded) or {
             "deletion": {"kind": "unit", "id": unit_id, "version": unit_version(vars(unit))},
@@ -497,9 +541,28 @@ def save_house(enterprise_id=None, house_id=None):
             db.session.rollback()
 
 
+def save_details(parent_id, details):
+    for key, records in details.items():
+        table = ROW_TABLES[key]
+        parent = row_parent(key)
+        additions = []
+        for record in records:
+            if "id" in record:
+                stmt = table.update().where(table.c.id == record["id"], table.c[parent] == parent_id)
+                db.session.execute(stmt.values({c.name: record[c.name] for c in ROW_COLUMNS[key]}))
+            else:
+                additions.append({**record, parent: parent_id})
+        if additions:
+            db.session.execute(table.insert(), additions)
+
+
 def save_changes(enterprise_id, house_id):
     plan = deletion_plan()
     deleting_house = request.form.get("delete_house") == "1"
+    changes = request.form.getlist("unit_changes")
+    equipment_changes = request.form.getlist("equipment_changes")
+    if (changes or equipment_changes) and (house_id is None or deleting_house):
+        abort(400)
     if house_id is None:
         if plan or deleting_house:
             abort(400)
@@ -512,8 +575,6 @@ def save_changes(enterprise_id, house_id):
         if blocked:
             return blocked
         if deleting_house:
-            if request.form.getlist("unit_changes"):
-                abort(400)
             return remove_house(house)
 
     mini_chp = request.form.get("is_mini_chp", "1" if house.is_mini_chp else "0")
@@ -527,14 +588,20 @@ def save_changes(enterprise_id, house_id):
             values[key] = parse_value(BoilerHouse.__table__.c[key])
         except ValueError as exc:
             return {"field": key, "message": f"{label} — {exc}."}, 422
-    changes = request.form.getlist("unit_changes")
-    if changes and house_id is None:
-        abort(400)
     catalogs = CatalogDrafts()
     pending, error = prepare_units(house_id, changes, catalogs)
     if error:
         return error, 422
+    try:
+        rows = [json.loads(raw) for raw in equipment_changes]
+    except ValueError:
+        abort(400)
+    equipment_rows, error = prepare_details(house_id, rows, catalogs, EQUIPMENT_TABLES)
+    if error:
+        return {"equipment_index": error.pop("detail_index"), **error}, 422
     matches = catalogs.matches
+    for key, records in equipment_rows.items():
+        matches.extend(object_matches(EQUIPMENT_TABLES[key], records, draft_keys=catalogs.created.values()))
     if values:
         matches.extend(object_matches(BoilerHouse.__table__, [{**vars(house), **values}]))
     matches.extend(object_matches(BoilerUnit.__table__, [
@@ -558,21 +625,13 @@ def save_changes(enterprise_id, house_id):
         setattr(house, key, value)
     db.session.add(house)
     db.session.flush()
+    save_details(house.id, equipment_rows)
     for unit, _, details in pending:
-        for key, records in details.items():
-            table = DETAIL_TABLES[key]
-            additions = []
-            for record in records:
-                if "id" in record:
-                    stmt = table.update().where(table.c.id == record["id"], table.c.boiler_unit_id == unit.id)
-                    db.session.execute(stmt.values({c.name: record[c.name] for c in DETAIL_COLUMNS[key]}))
-                else:
-                    additions.append({**record, "boiler_unit_id": unit.id})
-            if additions:
-                db.session.execute(table.insert(), additions)
+        save_details(unit.id, details)
     result = {
         "url": url_for("facilities.general", house_id=house.id),
         "units_url": url_for("facilities.units", house_id=house.id),
+        "equipment_url": url_for("facilities.equipment", house_id=house.id),
         "saved_unit_ids": [unit.id for unit, _, _ in pending],
         "name": house.name,
         "message": "Котельная добавлена." if house_id is None else "Изменения сохранены.",
@@ -583,7 +642,12 @@ def save_changes(enterprise_id, house_id):
 @facilities_bp.post("/boiler-houses/<int(signed=True):house_id>/delete")
 def delete_house(house_id):
     current_house(house_id)
-    excluded = {"boiler_units": [item["id"] for item in deletion_plan() if item["kind"] == "unit"]}
+    excluded = defaultdict(list)
+    for item in deletion_plan():
+        if item["kind"] == "unit":
+            excluded["boiler_units"].append(item["id"])
+        elif item["kind"] in EQUIPMENT_TABLES:
+            excluded[item["kind"]].append(item["id"])
     return check_deletion(BoilerHouse.__table__, house_id, HOUSE_BLOCKED, excluded) or {"can_delete": True}
 
 

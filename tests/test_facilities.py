@@ -10,7 +10,7 @@ from app import create_app, db
 from app.models import (
     Agency, BoilerFlush, BoilerFuel, BoilerHouse, BoilerModel, BoilerPerformanceTest, BoilerType,
     BoilerUnit, BurnerModel, Document, EnergyResourceType, Enterprise, MeasurementUnit, Organization,
-    Pump, PumpModel, PumpType, Reagent, Territory,
+    Meter, MeterModel, MeterType, Pump, PumpModel, PumpType, Reagent, Territory,
 )
 from app.routes.facilities import PAGE_SIZE
 
@@ -40,12 +40,12 @@ class FacilitiesTest(unittest.TestCase):
         page = self.client.get("/facilities/").get_data(as_text=True)
         self.assertIn("Нет предприятий с котельными", page)
         self.assertIn('role="switch"', page)
-        self.assertEqual(page.count('role="tab"'), 7)
-        self.assertEqual(page.count('role="tabpanel"'), 7)
-        self.assertEqual(page.count('class="button edit-mode"'), 2)
-        for target in ("units-info", "panel-fuels panel-tests panel-flushes"):
+        self.assertEqual(page.count('role="tab"'), 9)
+        self.assertEqual(page.count('role="tabpanel"'), 9)
+        self.assertEqual(page.count('class="button edit-mode"'), 3)
+        for target in ("units-info", "panel-fuels panel-tests panel-flushes", "panel-pumps panel-meters"):
             self.assertIn(f'aria-controls="{target}" aria-pressed="false"', page)
-        for key in ("fuels", "tests", "flushes"):
+        for key in ("fuels", "tests", "flushes", "pumps", "meters"):
             self.assertIn(f'id="tab-{key}" aria-controls="panel-{key}"', page)
             self.assertIn(f'data-add-detail="{key}" disabled', page)
         for action in ("Обновить", "Сохранить"):
@@ -62,7 +62,7 @@ class FacilitiesTest(unittest.TestCase):
         self.assertIn('autofocus>Остаться</button>', page)
         for path in ("/facilities/", "/facilities/enterprises?all=1",
                      "/facilities/enterprises/1/general", "/facilities/boiler-houses/1/general",
-                     "/facilities/boiler-houses/1/units"):
+                     "/facilities/boiler-houses/1/units", "/facilities/boiler-houses/1/equipment"):
             remote = self.client.get(path, environ_overrides={"REMOTE_ADDR": "192.0.2.1"})
             self.assertEqual(remote.status_code, 403)
 
@@ -679,6 +679,125 @@ class FacilitiesTest(unittest.TestCase):
         self.assertFalse(deleted.json["has_houses"])
         self.assertEqual(self.client.get(path).status_code, 404)
         self.assertIsNotNone(db.session.get(Enterprise, 7))
+
+    def equipment_fixture(self):
+        self.unit_fixture()
+        db.session.add_all([
+            PumpModel(id=1, brand="К 80-50", power=10), PumpType(id=1, name="Сетевой"),
+            MeterType(id=1, name="Теплосчётчик"), MeterModel(id=1, brand="ТЭМ-104", meter_type_id=1),
+        ])
+        db.session.commit()
+        base = "/facilities/boiler-houses/1/"
+        return base, self.form_tokens(base + "general")
+
+    def test_equipment_create_display_edit(self):
+        base, token = self.equipment_fixture()
+        page = self.client.get("/facilities/").get_data(as_text=True)
+        self.assertIn(f'data-equipment="{base}equipment"', page)
+        self.assertIn('scope="colgroup" colspan="4">Насос</th>', page)
+        self.assertIn('scope="colgroup" colspan="2">Привод</th>', page)
+        self.assertEqual(self.client.get("/facilities/boiler-houses/3/equipment").status_code, 404)
+        pump = dict(kind="pumps", boiler_house_id="2", pump_model_id="1", pump_type_id="1",
+                    pump_count="10", installed_power="12,345", drive_count="0", has_drive="0")
+        meter = dict(kind="meters", meter_model_id="1", verified_at="2025-01-02T10:15", quantity="20")
+        result = self.client.post(base + "save", data={
+            **token, "equipment_changes": [json.dumps(pump), json.dumps(meter)],
+        })
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json["equipment_url"], base + "equipment")
+        html = self.client.get(base + "equipment").get_data(as_text=True)
+        for value in ("К 80-50", "Сетевой", "12,345", 'value="10"', 'value="0" selected',
+                      "ТЭМ-104", 'value="2025-01-02"', 'value="20"'):
+            self.assertIn(value, html)
+        other = self.client.get("/facilities/boiler-houses/2/equipment").get_data(as_text=True)
+        self.assertNotIn("data-detail=", other)
+        versions = dict(re.findall(r'data-kind="(\w+)" data-detail="1"\s+data-version="([^"]+)"', html))
+        update = [
+            dict(kind="pumps", id="1", version=versions["pumps"], has_drive="", pump_count="11"),
+            dict(kind="meters", id="1", version=versions["meters"], verified_at="2026-03-04"),
+        ]
+        result = self.client.post(base + "save", data={**token, "equipment_changes": list(map(json.dumps, update))})
+        self.assertEqual(result.status_code, 200)
+        record = db.session.get(Pump, 1)
+        self.assertEqual(record.pump_count, 11)
+        self.assertEqual(record.installed_power, Decimal("12.345"))
+        self.assertIsNone(record.has_drive)
+        self.assertEqual(db.session.get(Meter, 1).verified_at.isoformat(), "2026-03-04T10:15:00")
+        version = self.form_tokens(base + "equipment/meters/1/delete")["version"]
+        result = self.client.post(base + "save", data={**token, "equipment_changes": json.dumps({
+            "kind": "meters", "id": "1", "version": version, "verified_at": "",
+        })})
+        self.assertEqual(result.status_code, 200)
+        self.assertIsNone(db.session.get(Meter, 1).verified_at)
+
+    def test_equipment_validation_and_catalog_rollback(self):
+        base, token = self.equipment_fixture()
+        data = {
+            **token, "name": "Изменение", "draft-1": json.dumps(dict(brand="Новый", power="10")),
+            "equipment_changes": [
+                json.dumps(dict(kind="pumps", pump_model_id="draft-1", pump_type_id="1")),
+                json.dumps(dict(kind="meters", meter_model_id="1", quantity="1,2")),
+            ],
+        }
+        result = self.client.post(base + "save", data=data)
+        self.assertEqual(result.status_code, 422)
+        self.assertEqual(result.json["equipment_index"], 1)
+        self.assertEqual(result.json["field"], "quantity")
+        self.assertEqual(db.session.get(BoilerHouse, 1).name, "Северная")
+        self.assertIsNone(db.session.get(PumpModel, 2))
+        self.assertIsNone(db.session.get(Pump, 1))
+        data["equipment_changes"].pop()
+        self.assertEqual(self.client.post(base + "save", data=data).status_code, 200)
+        self.assertEqual(db.session.get(Pump, 1).pump_model_id, 2)
+        self.assertEqual(db.session.get(PumpModel, 2).brand, "Новый")
+
+    def test_equipment_duplicate_confirmation_and_section_scope(self):
+        base, token = self.equipment_fixture()
+        meter = json.dumps(dict(kind="meters", meter_model_id="1", quantity="1"))
+        data = {**token, "equipment_changes": [meter, meter]}
+        result = self.client.post(base + "save", data=data)
+        self.assertEqual(result.status_code, 409)
+        self.assertIn("ТЭМ-104", result.json["comparison"])
+        self.assertIsNone(db.session.get(Meter, 1))
+        data["duplicate_confirmation"] = result.json["duplicate_confirmation"]
+        self.assertEqual(self.client.post(base + "save", data=data).status_code, 200)
+        self.assertEqual(db.session.get(Meter, 2).quantity, 1)
+        invalid = {**token, "equipment_changes": json.dumps(dict(kind="fuels"))}
+        self.assertEqual(self.client.post(base + "save", data=invalid).status_code, 400)
+        self.assertEqual(self.client.get(base + "equipment/fuels/1/delete").status_code, 404)
+        self.assertEqual(self.client.get(base + "units/1/meters/1/delete").status_code, 404)
+
+    def test_equipment_deletion_rechecks_version_and_house(self):
+        base, token = self.equipment_fixture()
+        db.session.add_all([
+            Pump(id=1, boiler_house_id=1, pump_model_id=1, pump_type_id=1),
+            Meter(id=1, boiler_house_id=1, meter_model_id=1, quantity=3),
+        ])
+        db.session.commit()
+        plan = []
+        for key in ("pumps", "meters"):
+            path = base + f"equipment/{key}/1/delete"
+            self.assertEqual(self.client.post(path).status_code, 400)
+            result = self.client.post(path, data=self.form_tokens(path))
+            self.assertEqual(result.status_code, 200)
+            plan.append(json.dumps(result.json["deletion"]))
+        self.assertIsNotNone(db.session.get(Pump, 1))
+        self.assertIsNotNone(db.session.get(Meter, 1))
+        data = {**token, "deletion": plan}
+        self.assertTrue(self.client.post(base + "delete", data=data).json["can_delete"])
+        other = "/facilities/boiler-houses/2/"
+        wrong = {**self.form_tokens(other + "general"), "deletion": plan}
+        self.assertEqual(self.client.post(other + "save", data=wrong).status_code, 404)
+        db.session.get(Meter, 1).quantity = 4
+        db.session.commit()
+        self.assertEqual(self.client.post(base + "save", data=data).status_code, 409)
+        self.assertIsNotNone(db.session.get(Pump, 1))
+        path = base + "equipment/meters/1/delete"
+        plan[1] = json.dumps(self.client.post(path, data=self.form_tokens(path)).json["deletion"])
+        self.assertEqual(self.client.post(base + "save", data=data).status_code, 200)
+        self.assertIsNone(db.session.get(Pump, 1))
+        self.assertIsNone(db.session.get(Meter, 1))
+        self.assertIsNotNone(db.session.get(BoilerHouse, 1))
 
     def test_house_cannot_delete_with_pump(self):
         self.enterprise(7, "Завод")

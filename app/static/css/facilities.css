@@ -169,18 +169,25 @@
 .skeleton-house { display: grid; grid-template-columns: subgrid; align-items: start; row-gap: var(--gap) }
 .skeleton-values > div { margin-top: 24px; width: 80% }
 .skeleton-values > div:nth-child(even) { width: 56% }
-#general-status button, #units-status button { margin: 12px auto 0 }
+#general-status button, #units-status button, #equipment-status button { margin: 12px auto 0 }
+#panel-equipment {
+    display: flex;
+    flex-direction: column;
+    margin: 14px 16px 10px;
+    overflow: hidden;
+}
+#equipment-tables, #equipment-info { flex: 1; min-height: 0; overflow: clip }
 #panel-units {
     display: grid;
     grid-template-rows: minmax(0, var(--units-top, 60fr)) 18px minmax(0, var(--units-bottom, 40fr));
     overflow: hidden;
     margin: 14px 16px 10px;
 }
-#units-top, #units-bottom { min-width: 0; min-height: 0; overflow: clip; display: flex; flex-direction: column }
+#units-top, #units-bottom, #equipment-tables { min-width: 0; min-height: 0; overflow: clip; display: flex; flex-direction: column }
 #units-info { overflow: auto; flex: 1; min-height: 0; scroll-padding-top: 128px }
 #units-info:has(tbody tr) .empty { display: none }
 #units-info .empty, .unit-details .empty { padding: 14px 8px; font-size: 14px }
-#units-status { padding: 10px; overflow: auto }
+#units-status, #equipment-status { padding: 10px; overflow: auto }
 .units-toolbar, .unit-tools { display: flex; align-items: center; gap: 8px }
 .units-toolbar { justify-content: space-between; padding-top: 8px }
 .unit-tools { flex-shrink: 0 }
@@ -188,7 +195,8 @@
 .edit-mode { min-width: 154px }
 .edit-mode[aria-pressed=true] { color: white; background: #0768df }
 .edit-mode[aria-pressed=false] span:last-child, .edit-mode[aria-pressed=true] span:first-of-type { display: none }
-#units-hint { color: var(--muted); font-size: 13px }
+#units-hint, #equipment-hint { color: var(--muted); font-size: 13px }
+#equipment-hint:not(:empty) { padding: 8px 0 0 8px }
 #units-divider { position: relative; cursor: row-resize; touch-action: none; user-select: none }
 #units-divider:focus-visible { outline-offset: -3px }
 #units-divider::before, #units-divider::after {
@@ -207,7 +215,7 @@
 }
 #units-divider:is(:hover, :focus-visible, :active)::after { background: var(--accent) }
 @container page (width <= 760px) {
-    #panel-units { height: max(410px, calc(65dvh / var(--ui-scale))); margin-inline: 10px }
+    #panel-units, #panel-equipment { height: max(410px, calc(65dvh / var(--ui-scale))); margin-inline: 10px }
 }
 :is(#units-info, .unit-details)::-webkit-scrollbar:horizontal { display: block; height: 14px }
 :is(#units-info, .unit-details)::-webkit-scrollbar-thumb:horizontal {
@@ -248,7 +256,7 @@
 .boiler-units th { padding: 8px 3px }
 .boiler-units td { padding: 2px; background: var(--field) }
 .boiler-units td:first-child { font-weight: 600 }
-.boiler-units td > input, .boiler-units .choice-trigger {
+.boiler-units td > :is(input, select), .boiler-units .choice-trigger {
     display: flex;
     width: 100%;
     height: 34px;
@@ -267,30 +275,33 @@
 .unit-actions button { width: 32px; height: 32px; border-radius: 9px }
 .unit-actions button:hover { background: color-mix(in srgb, currentColor 11%, transparent) }
 .boiler-units tbody tr:focus-within td { background: var(--hover) }
-#panel-units .boiler-units tr:focus { outline: none }
-#panel-units .boiler-units tr:focus td {
+.boiler-units tr:focus { outline: none }
+.boiler-units tr:focus td {
     background: var(--hover);
     box-shadow: inset 0 2px var(--accent), inset 0 -2px var(--accent);
 }
 .boiler-units .unit-dirty td:first-child { box-shadow: inset 3px 0 var(--accent) }
-.boiler-units td > input:focus, .boiler-units .choice-trigger:is(:focus, [aria-expanded=true]) {
+.boiler-units td > :is(input, select):focus, .boiler-units .choice-trigger:is(:focus, [aria-expanded=true]) {
     background: var(--field);
     border-color: var(--accent);
     outline: none;
     box-shadow: none;
 }
-.boiler-units td [aria-invalid=true]:is(input, button) { border-color: var(--danger) }
-.boiler-units :is(.choice-trigger, input):disabled {
+.boiler-units td [aria-invalid=true]:is(input, select, button) { border-color: var(--danger) }
+.boiler-units :is(.choice-trigger, input, select):disabled {
     opacity: 1;
     pointer-events: none;
     -webkit-text-fill-color: currentColor;
 }
 .boiler-units .choice-trigger:disabled { justify-content: center }
+.boiler-units select:disabled { appearance: none }
+.boiler-units input[type=date]:disabled:has(+ .date-display),
+.boiler-units input[type=date]:enabled + .date-display { display: none }
 .boiler-units .choice-trigger:disabled .icon,
 .boiler-units input[type=date]:disabled::-webkit-calendar-picker-indicator { display: none }
 #units-top:not(.editing) tbody tr { cursor: pointer }
-:is(#units-top, #units-bottom):not(.editing) :is(.unit-actions, .unit-buttons) { display: none }
-:is(#units-top, #units-bottom):not(.editing) .boiler-units :is(th, td):has(+ .unit-actions) { border-right: 0 }
+:is(#units-top, #units-bottom, #equipment-tables):not(.editing) :is(.unit-actions, .unit-buttons) { display: none }
+:is(#units-top, #units-bottom, #equipment-tables):not(.editing) .boiler-units :is(th, td):has(+ .unit-actions) { border-right: 0 }
 @container page (width > 760px) {
     .boiler-units .unit-actions { position: sticky; right: 0 }
     #units-info { scroll-padding-inline: 150px 44px }
@@ -314,11 +325,18 @@
 #units-info tbody tr[aria-current] td { background: var(--hover) }
 #units-info [aria-current] td:first-child { color: var(--accent) }
 #units-info :is(.unit-dirty, .has-detail-changes) td:first-child { box-shadow: inset 3px 0 var(--accent), 1px 0 var(--line) }
-#units-top, #units-bottom { container-type: inline-size }
+#units-top, #units-bottom, #equipment-tables { container-type: inline-size }
 .unit-details { flex: 1; overflow: auto; scroll-padding: 68px 44px 0 0 }
 .unit-details:focus-visible { outline-offset: -3px }
 .unit-details:has(tbody:not([hidden]) tr) .empty { display: none }
 .unit-details table { min-width: 340px }
+#panel-pumps table { min-width: 680px }
+#panel-pumps { scroll-padding-top: 85px }
+#panel-pumps :is(.col-pump_model_id, .col-pump_type_id) { width: 23% }
+#panel-pumps .col-installed_power { width: 17% }
+#panel-meters table { min-width: 440px }
+#panel-meters .col-meter_model_id { width: 40% }
+#panel-meters .col-verified_at { width: 165px }
 #panel-tests table { min-width: 790px }
 #panel-flushes table { min-width: 620px }
 .unit-details :is(.col-conducted_at, .col-flushed_at) { width: 158px }
@@ -346,7 +364,7 @@
     .edit-mode { min-width: 136px }
 }
 @container (width < 700px) {
-    #units-bottom .units-toolbar { flex-direction: column; gap: 4px; padding-top: 4px }
+    :is(#units-bottom, #equipment-tables) .units-toolbar { flex-direction: column; gap: 4px; padding-top: 4px }
     .detail-tabs { width: 100%; justify-content: space-between }
     .detail-tabs button { padding: 4px; flex: 1 1 auto; line-height: 1.2 }
     .unit-tools { margin-left: auto }

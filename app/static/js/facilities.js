@@ -19,6 +19,9 @@ const unitsInfo = document.querySelector("#units-info");
 const unitsBottom = document.querySelector("#units-bottom");
 const unitsStatus = document.querySelector("#units-status");
 const addUnit = document.querySelector("#add-unit");
+const equipmentPanel = document.querySelector("#panel-equipment");
+const equipmentInfo = document.querySelector("#equipment-info");
+const equipmentTables = document.querySelector("#equipment-tables");
 const actions = document.querySelector(".house-actions");
 const addHouse = document.querySelector("#add-house");
 const deleteHouse = document.querySelector("#delete-house");
@@ -27,9 +30,8 @@ const refreshHouse = document.querySelector("#refresh-house");
 const actionStatus = document.querySelector("#action-status");
 
 let generalRequest;
-let unitsRequest;
-let unitsLoading;
 let unitsUrl;
+let equipmentUrl;
 let houseTab = tabs[0];
 let selectedUrl;
 let selectedKind;
@@ -79,7 +81,7 @@ async function loadGeneral(url) {
     generalRequest = new AbortController();
     const {signal} = generalRequest;
     addHouse.disabled = true;
-    unitsInfo.inert = unitsBottom.inert = editUnits.disabled = addUnit.disabled = true;
+    equipmentTables.inert = unitsInfo.inert = unitsBottom.inert = editUnits.disabled = addUnit.disabled = true;
     generalInfo.replaceChildren();
     generalPanel.scrollTop = 0;
     generalStatus.hidden = false;
@@ -93,7 +95,7 @@ async function loadGeneral(url) {
         generalInfo.innerHTML = html;
         addHouse.disabled = false;
         const form = generalInfo.querySelector("form");
-        unitsInfo.inert = !form;
+        equipmentTables.inert = unitsInfo.inert = !form;
         unitsBottom.inert = !form || split === 100;
         editUnits.disabled = addUnit.disabled = !form || !unitsInfo.querySelector("table");
         if (form) {
@@ -123,42 +125,69 @@ async function loadGeneral(url) {
     }
 }
 
-function resetUnits() {
-    unitsRequest?.abort();
-    unitsRequest = null;
-    if (unitsPanel.querySelector(".choice-popup")) closeChoices?.(false);
+function resetTables() {
+    unitLoader.reset();
+    equipmentLoader.reset();
+    if (house.querySelector(".choice-popup")) closeChoices?.(false);
     resetUnitDetails();
-    unitsInfo.replaceChildren();
-    document.querySelector("#units-hint").textContent = "";
-    unitsStatus.hidden = true;
+    for (const body of equipmentTables.querySelectorAll("tbody")) body.remove();
+    for (const panel of equipmentTables.querySelectorAll(".unit-details")) panel.scrollTo(0, 0);
+    equipmentTables.hidden = true;
+    equipmentInfo.hidden = false;
+    setTableEditing(equipmentTables, false);
+    unitsHint.textContent = equipmentHint.textContent = "";
     editUnits.disabled = addUnit.disabled = true;
     setTableEditing(unitsTop, false);
     unitsInfo.scrollTo(0, 0);
 }
 
-function loadUnits() {
-    if (unitsRequest) return unitsLoading;
-    if (!unitsUrl || unitsPanel.hidden || unitsInfo.childElementCount) return;
-    unitsRequest = new AbortController();
-    unitsLoading = fetchUnits(unitsRequest.signal);
-    return unitsLoading;
-}
-
-async function fetchUnits(signal) {
-    unitsStatus.hidden = true;
-    try {
-        const html = await fetchWithSkeleton(unitsUrl, {target: unitsInfo, layout: "table", signal});
-        if (signal.aborted) return;
-        unitsInfo.innerHTML = html;
-        setupUnitTable();
-        editUnits.disabled = addUnit.disabled = unitsInfo.inert;
-    } catch (error) {
-        if (!signal.aborted) unitsStatus.hidden = false;
-    } finally {
-        if (!signal.aborted) unitsRequest = null;
+function tableLoader(target, status, setup) {
+    let controller, loading;
+    async function fetchTable(url, signal) {
+        status.hidden = true;
+        try {
+            const html = await fetchWithSkeleton(url, {target, layout: "table", signal});
+            if (signal.aborted) return;
+            target.innerHTML = html;
+            setup();
+        } catch (error) {
+            if (signal.aborted) return;
+            controller = null;
+            status.hidden = false;
+        }
     }
+    status.querySelector("button").onclick = loadActiveTable;
+    return {
+        load(url) {
+            if (!url) return;
+            if (!controller) {
+                controller = new AbortController();
+                loading = fetchTable(url, controller.signal);
+            }
+            return loading;
+        },
+        reset() {
+            controller?.abort();
+            controller = null;
+            target.replaceChildren();
+            status.hidden = true;
+        }
+    };
 }
-unitsStatus.querySelector("button").onclick = loadUnits;
+const unitLoader = tableLoader(unitsInfo, unitsStatus, () => {
+    setupUnitTable();
+    editUnits.disabled = addUnit.disabled = unitsInfo.inert;
+});
+const equipmentLoader = tableLoader(equipmentInfo, document.querySelector("#equipment-status"), () => {
+    setupEquipmentTables();
+    equipmentInfo.hidden = true;
+    equipmentTables.hidden = false;
+});
+
+function loadActiveTable() {
+    if (!unitsPanel.hidden) return unitLoader.load(unitsUrl);
+    if (!equipmentPanel.hidden) return equipmentLoader.load(equipmentUrl);
+}
 
 function activateTab(group, selected) {
     for (const tab of group) {
@@ -174,7 +203,7 @@ function selectTab(selected) {
     activateTab(tabs, selected);
     addHouse.hidden = selectedKind !== "enterprise" && selectedKind !== "house";
     deleteHouse.hidden = selectedKind !== "house";
-    return loadUnits();
+    return loadActiveTable();
 }
 
 function setupTabs(group, select) {
@@ -201,10 +230,11 @@ function highlightObject(button) {
     button?.setAttribute("aria-current", "true");
 }
 
-function showObject(url, kind, {withoutHouses = false, units} = {}) {
+function showObject(url, kind, {withoutHouses = false, units, equipment} = {}) {
     resetDrafts();
-    resetUnits();
+    resetTables();
     unitsUrl = units;
+    equipmentUrl = equipment;
     selectedUrl = url;
     selectedKind = kind;
     selectedWithoutHouses = withoutHouses;
@@ -253,7 +283,7 @@ function selectTreeObject(button) {
         }
         showObject(button.dataset.general, isEnterprise ? "enterprise" : "house", {
             withoutHouses: isEnterprise && !enterprise.querySelector("[data-house]"),
-            units: button.dataset.units
+            units: button.dataset.units, equipment: button.dataset.equipment
         });
     }
     highlightObject(button);
@@ -391,8 +421,8 @@ function refreshData() {
     notifyAction();
     loadTree(false, true);
     if (selectedUrl) loadGeneral(selectedUrl);
-    resetUnits();
-    loadUnits();
+    resetTables();
+    loadActiveTable();
 }
 
 refreshHouse.onclick = () => {
@@ -453,13 +483,17 @@ function prepareSave(form) {
         const brand = row.querySelector('[name="boiler_model_id"]');
         const title = row.dataset.unit ? "Котлоагрегат № " + row.dataset.unit + " · " + brand.dataset.originalLabel
             : "Новый котлоагрегат · " + (++added);
-        const values = previewUnitRow(row, title);
-        values.details = changedDetails(row).map(detail => previewUnitRow(detail, title));
+        const values = previewTableRow(row, title);
+        values.details = changedDetails(row).map(detail => previewTableRow(detail, title));
         data.append("unit_changes", JSON.stringify(values));
     }
-    if (!changes.length && !changedRows.length && !deletions.length) return null;
+    const equipmentRows = [...equipmentTables.querySelectorAll(".unit-dirty")];
+    for (const row of equipmentRows) {
+        data.append("equipment_changes", JSON.stringify(previewTableRow(row, "Оборудование котельной")));
+    }
+    if (!changes.length && !changedRows.length && !equipmentRows.length && !deletions.length) return null;
     catalogDrafts.append(data);
-    return {data, changedRows, unitsOnly: !changes.length};
+    return {data, changedRows, equipmentRows, tablesOnly: !changes.length};
 }
 
 function showUnitError(row, name, detailIndex) {
@@ -474,7 +508,18 @@ function showUnitError(row, name, detailIndex) {
         selectDetailTab(document.getElementById("tab-" + row.dataset.kind));
         revealDetails();
     }
-    const input = row.querySelector(`input[name="${name}"]`);
+    return focusTableField(row, name);
+}
+
+function showEquipmentError(row, name) {
+    selectTab(document.querySelector("#tab-equipment"));
+    selectEquipmentTab(document.getElementById("tab-" + row.dataset.kind));
+    setTableEditing(equipmentTables, true);
+    return focusTableField(row, name);
+}
+
+function focusTableField(row, name) {
+    const input = row.querySelector(`[name="${name}"]`);
     const control = input.type === "hidden" ? input.nextElementSibling : input;
     control.setAttribute("aria-invalid", "true");
     requestAnimationFrame(() => control.focus());
@@ -484,7 +529,7 @@ function showUnitError(row, name, detailIndex) {
 async function writeHouse(form, save) {
     if (writing) return;
     const checkingDeletion = !save;
-    const {data, changedRows, unitsOnly} = save || {data: new FormData(form), changedRows: []};
+    const {data, changedRows, equipmentRows = [], tablesOnly} = save || {data: new FormData(form), changedRows: []};
     if (checkingDeletion) appendDeletions(data);
     writing = true;
     actions.inert = true;
@@ -517,6 +562,8 @@ async function writeHouse(form, save) {
             const row = changedRows[result.unit_index];
             if (row) {
                 showUnitError(row, result.field, result.detail_index);
+            } else if (equipmentRows[result.equipment_index]) {
+                showEquipmentError(equipmentRows[result.equipment_index], result.field);
             } else if (result.field) {
                 selectTab(tabs[0]);
                 const field = form.elements.namedItem(result.field);
@@ -537,9 +584,9 @@ async function writeHouse(form, save) {
         if (!result.url) throw new Error();
         houseDirty = dirty = false;
         const selectedId = result.saved_unit_ids?.[changedRows.indexOf(selectedUnit)] ?? selectedUnit?.dataset.unit;
-        if (unitsOnly) {
+        if (tablesOnly) {
             notifyAction(result.message);
-            await reloadSavedUnits(selectedId);
+            await reloadSavedTables(selectedId);
             return;
         }
         if (deletingHouse) {
@@ -548,7 +595,7 @@ async function writeHouse(form, save) {
         } else {
             title.querySelector("h2").textContent = result.name;
             title.querySelector("p").textContent = generalInfo.querySelector(".enterprise-info dd").textContent;
-            showObject(result.url, "house", {units: result.units_url});
+            showObject(result.url, "house", {units: result.units_url, equipment: result.equipment_url});
             preferredUnitId = selectedId;
         }
         notifyAction(result.message);
@@ -560,6 +607,24 @@ async function writeHouse(form, save) {
         actions.inert = false;
         document.querySelector(".facilities").inert = false;
     }
+}
+
+function validateDetailRow(row, showError) {
+    for (const field of row.querySelectorAll("input[name]")) {
+        let error;
+        if (field.type === "hidden" && !field.value && field.nextElementSibling.hasAttribute("data-required")) {
+            error = "выберите запись из списка";
+        } else if (field.type === "date" && field.validity.badInput) {
+            error = "проверьте дату";
+        } else if (field.required && !field.value.trim()) {
+            error = "заполните поле";
+        }
+        if (error) {
+            notifyAction(showError(field.name) + " — " + error + ".", true);
+            return false;
+        }
+    }
+    return true;
 }
 
 saveHouse.onclick = () => {
@@ -587,14 +652,11 @@ saveHouse.onclick = () => {
     }
     for (const row of unitsInfo.querySelectorAll(".has-detail-changes")) {
         for (const [index, detail] of changedDetails(row).entries()) {
-            const missing = [...detail.querySelectorAll('input[required], .relation input[value=""] + [data-required]')]
-                .find(control => !control.value.trim());
-            if (!missing) continue;
-            const field = missing.matches("button") ? missing.previousElementSibling : missing;
-            const label = showUnitError(row, field.name, index);
-            notifyAction(label + (field.type === "hidden" ? " — выберите запись из списка." : " — заполните поле."), true);
-            return;
+            if (!validateDetailRow(detail, name => showUnitError(row, name, index))) return;
         }
+    }
+    for (const row of equipmentTables.querySelectorAll(".unit-dirty")) {
+        if (!validateDetailRow(row, name => showEquipmentError(row, name))) return;
     }
     const save = prepareSave(form);
     if (!save) {

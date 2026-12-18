@@ -73,7 +73,7 @@ catalogDrafts = {
                 if (name.endsWith("_id")) include(value);
             }
         };
-        for (const input of unitsPanel.querySelectorAll('.relation input[type=hidden]')) include(input.value);
+        for (const input of house.querySelectorAll('.relation input[type=hidden]')) include(input.value);
         if (fields.length) previewGroup("Новые записи справочников", fields);
     }
 };

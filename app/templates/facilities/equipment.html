@@ -1,0 +1,8 @@
+{% from "facilities/unit_cells.html" import detail_row with context %}
+{% for key, rows in records.items() %}
+<template data-records="{{ key }}">
+    <tbody>
+        {% for record in rows %}{{ detail_row(key, record) }}{% endfor %}
+    </tbody>
+</template>
+{% endfor %}

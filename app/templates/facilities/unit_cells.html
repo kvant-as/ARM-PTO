@@ -39,22 +39,37 @@
         </div>
         {% elif c.foreign_keys %}
         {{ relation(c, value, record.get(c.name ~ '_label')) }}
+        {% elif field_type(c) == 'select' and c.nullable %}
+        <select name="{{ c.name }}" aria-label="{{ labels[c.name] }}">
+            <option value="">—</option>
+            <option value="1" {% if value is true %}selected{% endif %}>Да</option>
+            <option value="0" {% if value is false %}selected{% endif %}>Нет</option>
+        </select>
         {% elif field_type(c) == 'select' %}
         <input type="checkbox" name="{{ c.name }}" aria-label="{{ labels[c.name] }}" {% if value %}checked{% endif %}>
         {% elif field_type(c) == 'datetime-local' %}
-        <input type="date" name="{{ c.name }}" aria-label="{{ labels[c.name] }}" required
+        <input type="date" name="{{ c.name }}" aria-label="{{ labels[c.name] }}" {% if not c.nullable %}required{% endif %}
                {% if value %}value="{{ value.date().isoformat() }}" title="{{ value.strftime('%d.%m.%Y %H:%M') }}"{% endif %}>
+        {% if c.nullable %}<span class="date-display"></span>{% endif %}
+        {% elif field_type(c) == 'integer' %}
+        <input inputmode="numeric" name="{{ c.name }}" aria-label="{{ labels[c.name] }}"
+               value="{{ value if value is not none else '' }}" autocomplete="off" placeholder="—" {% if not c.nullable %}required{% endif %}>
         {% else %}
         <input inputmode="decimal" name="{{ c.name }}" aria-label="{{ labels[c.name] }}"
-               value="{{ amount(value) }}" autocomplete="off" placeholder="—" required>
+               value="{{ amount(value) }}" autocomplete="off" placeholder="—" {% if not c.nullable %}required{% endif %}>
         {% endif %}
     </td>
     {% endfor %}
     <td class="unit-actions">
         {% if record %}
+        {% if record.boiler_house_id is defined %}
+        {% set delete_url = url_for('facilities.delete_equipment', house_id=house_id, key=key, detail_id=record.id) %}
+        {% else %}
+        {% set delete_url = url_for('facilities.delete_detail', house_id=house_id,
+                                    unit_id=record.boiler_unit_id, key=key, detail_id=record.id) %}
+        {% endif %}
         <button type="button" class="danger" aria-haspopup="dialog" title="Удалить запись № {{ record.id }}"
-                data-delete-detail="{{ url_for('facilities.delete_detail', house_id=house_id,
-                    unit_id=record.boiler_unit_id, key=key, detail_id=record.id) }}">{{ icon('trash', 17) }}</button>
+                data-delete-detail="{{ delete_url }}">{{ icon('trash', 17) }}</button>
         {% else %}
         <button type="button" class="danger" title="Убрать новую строку" data-delete-detail="">{{ icon('close', 17) }}</button>
         {% endif %}
