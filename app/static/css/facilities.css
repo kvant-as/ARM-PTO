@@ -113,7 +113,11 @@
     user-select: none;
 }
 .enterprise-list summary::-webkit-details-marker { display: none }
-.enterprise-list small { margin-left: auto }
+.enterprise-list small {
+    flex: none;
+    margin: 0 0 0 auto;
+    white-space: nowrap;
+}
 .enterprise-list summary .icon { color: var(--muted); transition: rotate .2s }
 .enterprise-list details[open] summary .icon { rotate: 90deg; color: var(--accent) }
 .boiler-houses { margin: 2px 0 8px 18px; padding-left: 8px; border-left: 1px solid var(--line) }
