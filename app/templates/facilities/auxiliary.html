@@ -1,0 +1,34 @@
+{% from "facilities/unit_cells.html" import relation with context %}
+{% for key, title, symbol, fields in [
+    ('auxiliary', 'Котельно-вспомогательное оборудование', 'tools', auxiliary_fields),
+    ('other', 'Прочее оборудование', 'cube', other_fields)
+] %}
+<section class="info-block house-editor" aria-labelledby="{{ key }}-heading" data-preview="{{ title }}">
+    <div class="units-toolbar">
+        <h3 id="{{ key }}-heading"><span class="mini color-{{ loop.index0 }}">{{ icon(symbol) }}</span>{{ title }}</h3>
+        {{ edit_toggle(key ~ '-fields', 'Редактировать ' ~ title|lower) }}
+    </div>
+    <p class="house-hint" role="status"></p>
+    <fieldset id="{{ key }}-fields" aria-labelledby="{{ key }}-heading" disabled>
+        <div class="house-fields">
+            {% for name, label in fields.items() %}
+            {% set column = house_columns[name] %}
+            {% set value = house[name] %}
+            <div class="house-field">
+                <span>{{ label }}</span>
+                {% if column.foreign_keys %}
+                {{ relation(column, value, info[name ~ '_label']) }}
+                {% else %}
+                <select name="{{ name }}" aria-label="{{ label }}">
+                    <option value="">—</option>
+                    <option value="1"{% if value is true %} selected{% endif %}>Да</option>
+                    <option value="0"{% if value is false %} selected{% endif %}>Нет</option>
+                </select>
+                {% endif %}
+                <span class="house-value"></span>
+            </div>
+            {% endfor %}
+        </div>
+    </fieldset>
+</section>
+{% endfor %}

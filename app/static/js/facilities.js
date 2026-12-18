@@ -13,7 +13,8 @@ const title = house.querySelector(".house-title");
 const generalPanel = document.querySelector("#panel-general");
 const generalInfo = document.querySelector("#general-info");
 const generalStatus = document.querySelector("#general-status");
-const retry = generalStatus.querySelector("button");
+const auxiliaryInfo = document.querySelector("#auxiliary-info");
+const auxiliaryStatus = document.querySelector("#auxiliary-status");
 const unitsPanel = document.querySelector("#panel-units");
 const unitsInfo = document.querySelector("#units-info");
 const unitsBottom = document.querySelector("#units-bottom");
@@ -37,7 +38,6 @@ let selectedUrl;
 let selectedKind;
 let selectedWithoutHouses = false;
 let dirty = false;
-let houseDirty = false;
 let writing = false;
 
 function notifyAction(text = "", error = false) {
@@ -51,11 +51,70 @@ function confirmDiscard(proceed) {
     confirmHouseAction("discard", generalInfo.querySelector("form"), proceed);
 }
 
-generalInfo.addEventListener("input", event => {
-    houseDirty = dirty = true;
-    event.target.removeAttribute("aria-invalid");
+function reflectChanges() {
+    const changed = deletions.length || house.querySelector(".unit-dirty");
+    dirty = deletingHouse || !!changed || !!house.querySelector(".house-editor.has-changes");
+    unitsHint.textContent = equipmentHint.textContent = changed ? "Есть несохранённые изменения" : "";
     notifyAction();
-});
+}
+
+function houseValue(field) {
+    if (field.type === "checkbox") return field.indeterminate ? "" : field.checked ? "Да" : "Нет";
+    if (field.type === "select-one") return field.selectedOptions[0].textContent;
+    if (field.type === "hidden") return field.nextElementSibling.querySelector("span").textContent;
+    return field.readOnly ? field.defaultValue : field.value.trim();
+}
+
+function houseChanges(section, creating = false) {
+    const changes = [];
+    for (const field of section.querySelectorAll(".house-fields [name]")) {
+        if (field.readOnly) continue;
+        const original = creating ? "" : field.dataset.original;
+        const value = cellValue(field);
+        if (value === original) continue;
+        const [before, after] = previewValues(field, original, value);
+        if (before !== after) changes.push({field, before, after});
+    }
+    return changes;
+}
+
+function setHouseEditing(section, editing) {
+    const fields = section.querySelector("fieldset");
+    if (fields.querySelector(".choice-popup")) closeChoices?.(false);
+    fields.disabled = !editing;
+    section.querySelector(".edit-mode").setAttribute("aria-pressed", editing);
+    if (!editing) {
+        for (const field of fields.querySelectorAll("[name]")) {
+            const container = field.closest(".house-field, label");
+            container.querySelector(".house-value").textContent = houseValue(field) || "—";
+        }
+    }
+}
+
+function setupHouseEditor(section) {
+    const fields = section.querySelector("fieldset");
+    setupRecordFields(fields);
+    const toggle = section.querySelector(".edit-mode");
+    toggle.disabled = false;
+    toggle.onclick = () => setHouseEditing(section, fields.disabled);
+    setHouseEditing(section, !fields.disabled);
+    function update(field) {
+        if (field.name === "is_mini_chp") field.form.elements.electricity_output.readOnly = !field.checked;
+        if (field.type === "hidden") formatRelation(field);
+        field.removeAttribute("aria-invalid");
+        const changed = houseChanges(section).length > 0;
+        section.classList.toggle("has-changes", changed);
+        section.querySelector("[role=status]").textContent = changed ? "Есть несохранённые изменения" : "";
+        reflectChanges();
+    }
+    fields.oninput = event => {
+        if (event.target.name) update(event.target);
+    };
+    fields.onchange = event => {
+        if (event.target.type === "hidden") update(event.target);
+    };
+}
+
 window.addEventListener("beforeunload", event => {
     if (dirty || writing) {
         event.preventDefault();
@@ -83,11 +142,15 @@ async function loadGeneral(url) {
     addHouse.disabled = true;
     equipmentTables.inert = unitsInfo.inert = unitsBottom.inert = editUnits.disabled = addUnit.disabled = true;
     generalInfo.replaceChildren();
+    auxiliaryInfo.replaceChildren();
+    auxiliaryInfo.parentElement.scrollTop = 0;
     generalPanel.scrollTop = 0;
-    generalStatus.hidden = false;
     generalStatus.classList.add("sr-only");
-    generalStatus.querySelector("p").textContent = "Загрузка сведений…";
-    retry.hidden = true;
+    for (const status of [generalStatus, auxiliaryStatus]) {
+        status.hidden = false;
+        status.querySelector("p").textContent = "Загрузка сведений…";
+        status.querySelector("button").hidden = true;
+    }
     try {
         const layout = selectedKind === "enterprise" ? "enterprise" : "house";
         const html = await fetchWithSkeleton(url, {target: generalInfo, layout, signal});
@@ -99,6 +162,11 @@ async function loadGeneral(url) {
         unitsBottom.inert = !form || split === 100;
         editUnits.disabled = addUnit.disabled = !form || !unitsInfo.querySelector("table");
         if (form) {
+            const miniChp = form.elements.is_mini_chp;
+            miniChp.indeterminate = miniChp.hasAttribute("data-unknown");
+            const blocks = generalInfo.querySelector("#auxiliary-blocks");
+            if (blocks) auxiliaryInfo.append(blocks.content);
+            for (const section of house.querySelectorAll(".house-editor")) setupHouseEditor(section);
             form.onsubmit = event => {
                 event.preventDefault();
                 saveHouse.click();
@@ -109,19 +177,17 @@ async function loadGeneral(url) {
             } else {
                 form.elements.namedItem("name").focus();
             }
-            const miniChp = form.elements.is_mini_chp;
-            miniChp.indeterminate = miniChp.hasAttribute("data-unknown");
-            miniChp.onchange = () => {
-                form.elements.electricity_output.readOnly = !miniChp.checked;
-            };
         }
-        generalStatus.hidden = true;
+        generalStatus.hidden = auxiliaryStatus.hidden = true;
     } catch (error) {
         if (signal.aborted) return;
         generalStatus.classList.remove("sr-only");
-        generalStatus.querySelector("p").textContent = "Не удалось загрузить сведения об объекте";
-        retry.hidden = false;
-        retry.onclick = () => loadGeneral(url);
+        for (const status of [generalStatus, auxiliaryStatus]) {
+            status.querySelector("p").textContent = "Не удалось загрузить сведения об объекте";
+            const retry = status.querySelector("button");
+            retry.hidden = false;
+            retry.onclick = () => loadGeneral(url);
+        }
     }
 }
 
@@ -238,7 +304,7 @@ function showObject(url, kind, {withoutHouses = false, units, equipment} = {}) {
     selectedUrl = url;
     selectedKind = kind;
     selectedWithoutHouses = withoutHouses;
-    houseDirty = dirty = false;
+    dirty = false;
     notifyAction();
     placeholder.hidden = !!url;
     house.hidden = !url;
@@ -247,6 +313,7 @@ function showObject(url, kind, {withoutHouses = false, units, equipment} = {}) {
     if (!url) {
         generalRequest?.abort();
         generalInfo.replaceChildren();
+        auxiliaryInfo.replaceChildren();
         return;
     }
     title.hidden = tabList.hidden = !isHouse;
@@ -417,7 +484,7 @@ function confirmHouseAction(action, form, onConfirm) {
 
 function refreshData() {
     resetDrafts();
-    houseDirty = dirty = false;
+    dirty = false;
     notifyAction();
     loadTree(false, true);
     if (selectedUrl) loadGeneral(selectedUrl);
@@ -458,24 +525,18 @@ function prepareSave(form) {
     }
     if (removed.length) previewGroup("Удаляемые записи", removed);
     if (deletingHouse) return {data, changedRows: []};
-    const changes = [];
     const creating = !form.dataset.id;
-    for (const field of form.querySelectorAll(".house-fields [name]")) {
-        const name = field.name;
-        let before = creating ? "" : field.defaultValue;
-        let after = field.value.trim();
-        if (field.type === "checkbox") {
-            before = creating || field.hasAttribute("data-unknown") ? "" : field.defaultChecked ? "Да" : "Нет";
-            after = field.indeterminate ? "" : field.checked ? "Да" : "Нет";
-            data.set(name, field.indeterminate ? "" : field.checked ? "1" : "0");
-        }
-        if (field.readOnly || before === after || (field.type !== "checkbox" && field.value === before)) {
-            data.delete(name);
-            continue;
-        }
-        changes.push([houseLabels[name], before, after]);
+    let houseChanged = false;
+    // A disabled fieldset is omitted from FormData. Submit the same draft in either mode.
+    for (const name of Object.keys(houseLabels)) data.delete(name);
+    for (const section of house.querySelectorAll(".house-editor")) {
+        const changes = houseChanges(section, creating);
+        if (!changes.length) continue;
+        houseChanged = true;
+        for (const {field} of changes) data.set(field.name, cellValue(field));
+        previewGroup(creating ? "Новая котельная" : section.dataset.preview || "Общие сведения",
+            changes.map(({field, before, after}) => [houseLabels[field.name], before, after]));
     }
-    if (changes.length) previewGroup(creating ? "Новая котельная" : "Общие сведения", changes);
 
     const changedRows = [...unitsInfo.querySelectorAll(".unit-dirty, .has-detail-changes")];
     let added = 0;
@@ -491,9 +552,9 @@ function prepareSave(form) {
     for (const row of equipmentRows) {
         data.append("equipment_changes", JSON.stringify(previewTableRow(row, "Оборудование котельной")));
     }
-    if (!changes.length && !changedRows.length && !equipmentRows.length && !deletions.length) return null;
+    if (!houseChanged && !changedRows.length && !equipmentRows.length && !deletions.length) return null;
     catalogDrafts.append(data);
-    return {data, changedRows, equipmentRows, tablesOnly: !changes.length};
+    return {data, changedRows, equipmentRows, tablesOnly: !houseChanged};
 }
 
 function showUnitError(row, name, detailIndex) {
@@ -565,10 +626,11 @@ async function writeHouse(form, save) {
             } else if (equipmentRows[result.equipment_index]) {
                 showEquipmentError(equipmentRows[result.equipment_index], result.field);
             } else if (result.field) {
-                selectTab(tabs[0]);
-                const field = form.elements.namedItem(result.field);
-                field.setAttribute("aria-invalid", "true");
-                requestAnimationFrame(() => field.focus());
+                const field = house.querySelector(`.house-fields [name="${result.field}"]`);
+                selectTab(auxiliaryInfo.contains(field) ? document.querySelector("#tab-auxiliary") : tabs[0]);
+                const section = field.closest(".house-editor");
+                setHouseEditing(section, true);
+                focusTableField(section, result.field);
             }
             const fallback = response.status === 404 ? "Запись не найдена. Обновите список."
                 : response.status === 400 ? "Обновите страницу и повторите действие." : "Не удалось изменить запись.";
@@ -582,9 +644,10 @@ async function writeHouse(form, save) {
             return;
         }
         if (!result.url) throw new Error();
-        houseDirty = dirty = false;
+        dirty = false;
         const selectedId = result.saved_unit_ids?.[changedRows.indexOf(selectedUnit)] ?? selectedUnit?.dataset.unit;
         if (tablesOnly) {
+            for (const section of house.querySelectorAll(".house-editor")) setHouseEditing(section, false);
             notifyAction(result.message);
             await reloadSavedTables(selectedId);
             return;
@@ -639,11 +702,17 @@ saveHouse.onclick = () => {
         previewTable.parentElement.scrollTop = 0;
         return;
     }
+    // Validate the draft even when the fields are disabled for viewing.
+    const fields = form.querySelector("fieldset");
+    const viewing = fields.disabled;
+    fields.disabled = false;
     if (!form.checkValidity()) {
         selectTab(tabs[0]);
+        setHouseEditing(form, true);
         form.reportValidity();
         return;
     }
+    fields.disabled = viewing;
     const missing = unitsInfo.querySelector('.relation input[value=""] + [data-required]');
     if (missing) {
         showUnitError(missing.closest("[data-unit]"), missing.previousElementSibling.name);
@@ -660,7 +729,7 @@ saveHouse.onclick = () => {
     }
     const save = prepareSave(form);
     if (!save) {
-        houseDirty = dirty = false;
+        dirty = false;
         notifyAction("Нет изменений для сохранения.");
         return;
     }

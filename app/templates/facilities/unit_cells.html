@@ -11,9 +11,10 @@
 {%- endmacro %}
 
 {% macro relation(c, value=None, text=None) %}
-{% set target = (c.foreign_keys|first).column.table.name %}
+{% set table = (c.foreign_keys|first).column.table %}
+{% set target = table.name %}
 {% set label = text or ('№ ' ~ value if value is not none else '—') %}
-<div class="relation" data-options="{{ url_for('admin.data', name=target, mode='options') }}"
+<div class="relation" data-options="{{ url_for('admin.data', name=target, mode='options') }}"{% if 'power' in table.c %} data-has-power{% endif %}
      data-url="{{ url_for('admin.edit', name=target, related=1) }}" data-title="{{ titles[target] }}">
     <input type="hidden" name="{{ c.name }}" value="{{ value if value is not none else '' }}">
     <button type="button" class="choice-trigger" aria-haspopup="dialog" aria-expanded="false"

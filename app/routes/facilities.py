@@ -13,7 +13,7 @@ from app.models import (
     BoilerType, BoilerUnit, BurnerModel, Enterprise, MeasurementUnit, Meter, Pump, Territory,
 )
 from app.routes.admin import (
-    display, field_type, is_local_request, normalized_text, parse_value, private_response, search_options,
+    display, field_type, is_local_request, normalized_text, private_response, search_options,
 )
 from app.routes.admin_labels import LABELS, TITLES
 from app.routes.duplicates import confirmation_required, object_matches
@@ -24,6 +24,19 @@ from app.routes.references import deletion_references
 facilities_bp = Blueprint("facilities", __name__, url_prefix="/facilities")
 facilities_bp.after_request(private_response)
 PAGE_SIZE = 100
+AUXILIARY_FIELDS = {
+    "water_heater_model_id": "Марка водонагревателя",
+    "economizer_model_id": "Марка экономайзера",
+    "deaerator_model_id": "Марка деаэратора",
+    "fuel_oil_heater_model_id": "Марка мазутного подогревателя",
+    "meters_heat_for_heating": "Приборы учёта тепловой энергии на отопление",
+    "meters_heat_for_hot_water": "Приборы учёта тепловой энергии на горячее водоснабжение",
+}
+OTHER_FIELDS = {
+    "combustion_controller_model_id": "Регулятор соотношения горения «Топливо — воздух»",
+    "installation_location_id": "Место установки регулятора",
+    "water_treatment_system_model_id": "Система водоочистки и водоподготовки",
+}
 HOUSE_FIELDS = {
     "name": "Название",
     "address": "Адрес",
@@ -33,7 +46,10 @@ HOUSE_FIELDS = {
     "electricity_output": "Производительность по ЭЭ",
     "connected_heat_load": "Присоединённая тепловая нагрузка",
     "notes": "Примечания",
+    **AUXILIARY_FIELDS,
+    **OTHER_FIELDS,
 }
+HOUSE_COLUMNS = {key: BoilerHouse.__table__.c[key] for key in HOUSE_FIELDS}
 UNIT_COLUMNS = [BoilerUnit.__table__.c[key] for key in (
     "boiler_model_id", "boiler_type_id", "inventory_number", "registration_number",
     "commissioning_year", "burner_id", "thermal_power_unit_id", "rated_thermal_power",
@@ -185,23 +201,33 @@ def general(house_id):
         .join(BoilerHouse)
         .where(BoilerHouse.id == house_id)
     )
+    stmt = with_catalog_labels(stmt, HOUSE_COLUMNS.values())
     info = db.session.execute(stmt).one_or_none()
     if info is None:
         abort(404)
     house = info.BoilerHouse
-    return render_template("facilities/general.html", info=info, house=house, version=house_version(house))
+    return render_template(
+        "facilities/general.html", info=info, house=house, version=house_version(house),
+        auxiliary_fields=AUXILIARY_FIELDS, other_fields=OTHER_FIELDS, house_columns=HOUSE_COLUMNS,
+        labels=HOUSE_FIELDS, titles=TITLES,
+    )
 
 
-def detail_query(key):
-    table = ROW_TABLES[key]
-    stmt = sa.select(table)
-    for column in ROW_COLUMNS[key]:
+def with_catalog_labels(stmt, columns):
+    for column in columns:
         if column.foreign_keys:
             target = next(iter(column.foreign_keys)).column.table
             label = target.c.get("name", target.c.get("brand"))
             if label is not None:
                 stmt = stmt.outerjoin(target, column == target.c.id).add_columns(
                     label.label(column.name + "_label"))
+    return stmt
+
+
+def detail_query(key):
+    table = ROW_TABLES[key]
+    stmt = with_catalog_labels(sa.select(table), ROW_COLUMNS[key])
+    for column in ROW_COLUMNS[key]:
         if isinstance(column.type, sa.DateTime) and key in DETAIL_TABLES:
             stmt = stmt.order_by(column.desc())
     return stmt.order_by(table.c.id)
@@ -579,16 +605,16 @@ def save_changes(enterprise_id, house_id):
 
     mini_chp = request.form.get("is_mini_chp", "1" if house.is_mini_chp else "0")
     values = {}
+    catalogs = CatalogDrafts()
     for key, label in HOUSE_FIELDS.items():
         if key == "electricity_output" and mini_chp != "1":
             continue
         if house_id is not None and key not in request.form:
             continue
         try:
-            values[key] = parse_value(BoilerHouse.__table__.c[key])
+            values[key] = catalogs.value(HOUSE_COLUMNS[key], request.form)
         except ValueError as exc:
             return {"field": key, "message": f"{label} — {exc}."}, 422
-    catalogs = CatalogDrafts()
     pending, error = prepare_units(house_id, changes, catalogs)
     if error:
         return error, 422

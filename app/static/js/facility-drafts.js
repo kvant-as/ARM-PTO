@@ -13,7 +13,7 @@ function setHouseDeletion(marked) {
 
 undoHouseDelete.onclick = () => {
     setHouseDeletion(false);
-    reflectUnitChanges();
+    reflectChanges();
 };
 
 function resetDrafts() {

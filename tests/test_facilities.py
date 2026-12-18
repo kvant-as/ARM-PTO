@@ -9,8 +9,10 @@ import sqlalchemy as sa
 from app import create_app, db
 from app.models import (
     Agency, BoilerFlush, BoilerFuel, BoilerHouse, BoilerModel, BoilerPerformanceTest, BoilerType,
-    BoilerUnit, BurnerModel, Document, EnergyResourceType, Enterprise, MeasurementUnit, Organization,
-    Meter, MeterModel, MeterType, Pump, PumpModel, PumpType, Reagent, Territory,
+    BoilerUnit, BurnerModel, CombustionControllerModel, DeaeratorModel, Document, EconomizerModel,
+    EnergyResourceType, Enterprise, FuelOilHeaterModel, InstallationLocation, MeasurementUnit,
+    Meter, MeterModel, MeterType, Organization, Pump, PumpModel, PumpType, Reagent, Territory,
+    WaterHeaterModel, WaterTreatmentSystemModel,
 )
 from app.routes.facilities import PAGE_SIZE
 
@@ -137,6 +139,10 @@ class FacilitiesTest(unittest.TestCase):
         self.assertIn("Сведения о предприятии", page)
         self.assertIn("<dd>Завод</dd>", page)
         self.assertNotIn("Сведения о котельной", page)
+        self.assertNotIn("edit-mode", page)
+        creating = self.client.get(path + "?new=1").get_data(as_text=True)
+        self.assertIn('<fieldset id="house-fields" aria-labelledby="house-heading">', creating)
+        self.assertIn("Новая котельная", creating)
         self.assertEqual(self.client.get("/facilities/enterprises/9/general").status_code, 404)
 
     def test_tree_labels(self):
@@ -171,6 +177,13 @@ class FacilitiesTest(unittest.TestCase):
         path = "/facilities/boiler-houses/12/general"
         self.assertIn(f'data-general="{path}"', self.client.get("/facilities/").get_data(as_text=True))
         page = self.client.get(path).get_data(as_text=True)
+        self.assertIn('aria-controls="house-fields" aria-pressed="false"', page)
+        self.assertIn('id="general-hint"', page)
+        self.assertIn('<fieldset id="house-fields" aria-labelledby="house-heading" disabled>', page)
+        fields = page.split("<fieldset")[1].split("</fieldset>")[0]
+        self.assertNotIn('name="version"', fields)
+        self.assertNotIn('name="csrf_token"', fields)
+        self.assertEqual(fields.count('class="house-value"'), 8)
         for value in ("Теплосеть", "ул. Лесная, 5", "Витебский", "51", "Министерство энергетики",
                       "33013", "Минэнерго"):
             self.assertIn(f"<dd>{value}</dd>", page)
@@ -662,7 +675,7 @@ class FacilitiesTest(unittest.TestCase):
             self.assertIn("обновите страницу", invalid.json["message"])
         update = self.client.post(base + "save", data={
             **original, "name": "Южная", "is_mini_chp": "0", "electricity_output": "9",
-            "enterprise_id": "8", "meters_heat_for_heating": "0",
+            "enterprise_id": "8",
         })
         self.assertEqual(update.status_code, 200)
         self.assertEqual(house.name, "Южная")
@@ -681,6 +694,68 @@ class FacilitiesTest(unittest.TestCase):
         self.assertFalse(deleted.json["has_houses"])
         self.assertEqual(self.client.get(path).status_code, 404)
         self.assertIsNotNone(db.session.get(Enterprise, 7))
+
+    def test_auxiliary_equipment(self):
+        self.enterprise(1, "Теплосеть")
+        house = BoilerHouse(id=1, enterprise_id=1, name="Северная")
+        db.session.add_all([
+            house, WaterHeaterModel(id=1, brand="ВН-1", power=5),
+            EconomizerModel(id=2, brand="ЭК-2", power=10),
+            DeaeratorModel(id=3, brand="ДА-3", power=15),
+            FuelOilHeaterModel(id=4, brand="ПМ-4", power=20),
+            CombustionControllerModel(id=5, brand="РГ-5", power=25),
+            InstallationLocation(id=6, name="Щит управления"),
+            WaterTreatmentSystemModel(id=7, brand="СВО-7", power=30),
+        ])
+        db.session.commit()
+        base = "/facilities/boiler-houses/1/"
+        token = self.form_tokens(base + "general")
+        fields = {
+            "water_heater_model_id": "1", "economizer_model_id": "2", "deaerator_model_id": "3",
+            "fuel_oil_heater_model_id": "4", "combustion_controller_model_id": "5",
+            "installation_location_id": "6", "water_treatment_system_model_id": "7",
+            "meters_heat_for_heating": "1", "meters_heat_for_hot_water": "0",
+        }
+        saved = self.client.post(base + "save", data={**token, **fields})
+        self.assertEqual(saved.status_code, 200)
+        for key, value in fields.items():
+            self.assertEqual(getattr(house, key), int(value))
+        page = self.client.get(base + "general").get_data(as_text=True).split('id="auxiliary-blocks"')[1]
+        self.assertIn("Котельно-вспомогательное оборудование", page)
+        self.assertIn("Прочее оборудование", page)
+        self.assertEqual(page.count('class="button edit-mode"'), 2)
+        self.assertEqual(page.count('class="choice-trigger"'), 7)
+        for label in ("ВН-1", "ЭК-2", "ДА-3", "ПМ-4", "РГ-5", "Щит управления", "СВО-7"):
+            self.assertIn(f"<span>{label}</span>", page)
+        self.assertIn('<option value="1" selected>Да</option>', page)
+        self.assertIn('<option value="0" selected>Нет</option>', page)
+        self.assertEqual(self.client.post(base + "save", data={**token, "name": "Устаревшая"}).status_code, 409)
+        cleared = self.client.post(base + "save", data={
+            **self.form_tokens(base + "general"), **dict.fromkeys(fields, ""), "notes": "Проверка",
+        })
+        self.assertEqual(cleared.status_code, 200)
+        self.assertEqual(house.notes, "Проверка")
+        for key in fields:
+            self.assertIsNone(getattr(house, key))
+
+    def test_auxiliary_draft_and_validation(self):
+        self.enterprise(1, "Завод")
+        house = BoilerHouse(id=1, enterprise_id=1, name="Южная")
+        db.session.add(house)
+        db.session.commit()
+        base = "/facilities/boiler-houses/1/"
+        data = {
+            **self.form_tokens(base + "general"), "name": "Западная", "water_heater_model_id": "draft-1",
+            "draft-1": json.dumps({"brand": "ВН-2", "power": "10"}),
+        }
+        for key, invalid in (("installation_location_id", "999"), ("meters_heat_for_hot_water", "2")):
+            response = self.client.post(base + "save", data={**data, key: invalid})
+            self.assertEqual(response.status_code, 422)
+            self.assertEqual(response.json["field"], key)
+            self.assertEqual(house.name, "Южная")
+            self.assertIsNone(db.session.scalar(sa.select(WaterHeaterModel)))
+        self.assertEqual(self.client.post(base + "save", data=data).status_code, 200)
+        self.assertEqual(db.session.get(WaterHeaterModel, house.water_heater_model_id).brand, "ВН-2")
 
     def equipment_fixture(self):
         self.unit_fixture()

@@ -8,7 +8,7 @@ const detailButtons = unitsBottom.querySelectorAll("[data-add-detail]");
 const detailPanels = unitsBottom.querySelectorAll(".unit-details");
 const equipmentTabs = [...equipmentTables.querySelectorAll('[role="tab"]')];
 const equipmentButtons = equipmentTables.querySelectorAll("[data-add-detail]");
-const cellSelector = "input[name], select[name]";
+const cellSelector = "input[name], select[name], textarea[name]";
 let selectedUnit;
 let preferredUnitId;
 let nextDraft = 0;
@@ -127,6 +127,10 @@ function setupTableRows(source, panel) {
     for (const template of source.querySelectorAll("[data-records]")) {
         document.querySelector("#panel-" + template.dataset.records + " table").append(template.content);
     }
+    setupRecordFields(panel);
+}
+
+function setupRecordFields(panel) {
     setupRelations(panel);
     for (const input of panel.querySelectorAll(cellSelector)) {
         // Updating a hidden input also updates its defaultValue.
@@ -166,26 +170,24 @@ async function reloadSavedTables(selectedId) {
 }
 
 function cellValue(input) {
+    if (input.indeterminate) return "";
     return input.type === "checkbox" ? (input.checked ? "1" : "0") : input.value;
 }
 
-function reflectUnitChanges() {
-    const changed = deletions.length || house.querySelector(".unit-dirty");
-    dirty = deletingHouse || houseDirty || !!changed;
-    unitsHint.textContent = equipmentHint.textContent = changed ? "Есть несохранённые изменения" : "";
-    notifyAction();
+function formatRelation(input) {
+    const button = input.nextElementSibling;
+    const label = button.querySelector("span");
+    button.title = input.value ? label.textContent : "Выберите из списка";
+    const parts = label.textContent.split(" · ");
+    if (parts.length > 2 && input.parentElement.hasAttribute("data-has-power")) parts.pop();
+    label.textContent = input.value ? parts.slice(1).join(" · ") || "№ " + input.value : "—";
 }
 
 function editCell(event) {
     const input = event.target;
     if (!input.matches(cellSelector)) return;
     if (input.type === "hidden") {
-        const button = input.nextElementSibling;
-        const label = button.querySelector("span");
-        button.title = input.value ? label.textContent : "Выберите из списка";
-        const parts = label.textContent.split(" · ");
-        if (parts.length > 2 && ["boiler_model_id", "burner_id", "pump_model_id"].includes(input.name)) parts.pop();
-        label.textContent = input.value ? parts.slice(1).join(" · ") || "№ " + input.value : "—";
+        formatRelation(input);
         if (input.name === "document_id") {
             const link = input.closest("td").querySelector("[data-download]");
             link.hidden = !input.value || input.value.startsWith("draft-");
@@ -199,7 +201,7 @@ function editCell(event) {
     row.classList.toggle("unit-dirty", !row.dataset.version ||
         [...row.querySelectorAll(cellSelector)].some(field => cellValue(field) !== field.dataset.original));
     if (unitsBottom.contains(row)) markDetailChanges();
-    reflectUnitChanges();
+    reflectChanges();
 }
 
 for (const panel of [unitsPanel, equipmentTables]) {
@@ -216,7 +218,7 @@ addUnit.onclick = () => {
     row.dataset.owner = "new-" + (++nextDraft);
     unitsInfo.querySelector("tbody").append(row);
     setupRelations(row);
-    reflectUnitChanges();
+    reflectChanges();
     unitsInfo.scrollLeft = 0;
     row.querySelector(".choice-trigger").focus();
 };
@@ -230,7 +232,7 @@ unitsInfo.addEventListener("click", event => {
         for (const body of unitsBottom.querySelectorAll(`tbody[data-owner="${row.dataset.owner}"]`)) body.remove();
         row.remove();
         if (selectedUnit === row) selectUnit(next);
-        reflectUnitChanges();
+        reflectChanges();
         addUnit.focus({preventScroll: true});
     }
     if (!row.dataset.unit) return removeRow();
@@ -245,6 +247,21 @@ function markDetailChanges() {
     selectedUnit.classList.toggle("has-detail-changes", changedDetails(selectedUnit).length > 0);
 }
 
+function previewValues(input, original, value) {
+    if (input.type === "checkbox" || input.type === "select-one") {
+        return [original, value].map(code => code ? (code === "1" ? "Да" : "Нет") : "");
+    }
+    if (input.type === "date") {
+        return [original, value].map(date => date.split("-").reverse().join("."));
+    }
+    if (input.type === "hidden") {
+        const label = (code, text) => !code ? "" : code.startsWith("draft-") ? text + " · Новая запись"
+            : text === "№ " + code ? text : text + " · № " + code;
+        return [label(original, input.dataset.originalLabel), label(value, input.nextElementSibling.querySelector("span").textContent)];
+    }
+    return [original, value.trim()];
+}
+
 function previewTableRow(row, title) {
     const {unit, detail, kind, version} = row.dataset;
     const values = {id: unit ?? detail, kind, version};
@@ -255,21 +272,7 @@ function previewTableRow(row, title) {
         if (value === original) continue;
         const control = input.type === "hidden" ? input.nextElementSibling : input;
         values[input.name] = value;
-        let before = original;
-        let after = value.trim();
-        if (input.type === "checkbox" || input.type === "select-one") {
-            before = original ? (original === "1" ? "Да" : "Нет") : "";
-            after = value ? (value === "1" ? "Да" : "Нет") : "";
-        } else if (input.type === "date") {
-            before = original.split("-").reverse().join(".");
-            after = after.split("-").reverse().join(".");
-        } else if (input.type === "hidden") {
-            const label = (code, text) => !code ? "" : code.startsWith("draft-") ? text + " · Новая запись"
-                : text === "№ " + code ? text : text + " · № " + code;
-            before = label(original, input.dataset.originalLabel);
-            after = label(value, control.querySelector("span").textContent);
-        }
-        fields.push([control.getAttribute("aria-label"), before, after]);
+        fields.push([control.getAttribute("aria-label"), ...previewValues(input, original, value)]);
     }
     if (kind) title += " · " + row.closest("table").getAttribute("aria-label") + (detail ? " № " + detail : " · Новая запись");
     if (fields.length) previewGroup(title, fields);
@@ -296,7 +299,7 @@ for (const button of [...detailButtons, ...equipmentButtons]) {
         body.append(row);
         setupRelations(row);
         if (section === unitsBottom) markDetailChanges();
-        reflectUnitChanges();
+        reflectChanges();
         panel.scrollLeft = 0;
         row.querySelector(".choice-trigger, input:not([type=hidden])").focus();
     };
@@ -309,7 +312,7 @@ function deleteDetailRow(event) {
     function removeRow() {
         button.closest("tr").remove();
         if (section === unitsBottom) markDetailChanges();
-        reflectUnitChanges();
+        reflectChanges();
         section.querySelector("[data-add-detail]:not([hidden])").focus({preventScroll: true});
     }
     if (!button.dataset.deleteDetail) return removeRow();

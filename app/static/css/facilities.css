@@ -163,13 +163,13 @@
 }
 .house-tabs [aria-selected=true] { color: var(--accent); box-shadow: inset 0 -3px var(--accent) }
 
-#panel-general { container-type: inline-size }
+#panel-general, #panel-auxiliary { container-type: inline-size }
 #panel-general[role=region] { margin-top: 8px }
 #general-info > :only-child { grid-column: 1 / -1 }
 .skeleton-house { display: grid; grid-template-columns: subgrid; align-items: start; row-gap: var(--gap) }
 .skeleton-values > div { margin-top: 24px; width: 80% }
 .skeleton-values > div:nth-child(even) { width: 56% }
-#general-status button, #units-status button, #equipment-status button { margin: 12px auto 0 }
+#general-status button, #auxiliary-status button, #units-status button, #equipment-status button { margin: 12px auto 0 }
 #panel-equipment {
     display: flex;
     flex-direction: column;
@@ -380,13 +380,31 @@
     .detail-tabs button { padding-inline: 1px; font-size: 12px }
     .unit-tools .button { font-size: 12px }
 }
-#general-info {
+#general-info, #auxiliary-info {
     display: grid;
     grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
     gap: var(--gap);
     padding: 20px var(--pad);
     align-items: start;
 }
+#auxiliary-info { grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) }
+#auxiliary-info:empty { display: none }
+#auxiliary-info .house-fields { margin-top: 18px; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+#other-fields .house-field { grid-column: 1 / -1 }
+.house-field { display: flex; flex-direction: column; min-width: 0; gap: 4px; font-size: 13px; color: var(--muted) }
+.house-field > :first-child { flex: 1 }
+.house-field .house-value { margin: 0 }
+.house-field :is(.choice-trigger, select[name]) {
+    font-size: 15px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--small);
+    padding: 7px 10px;
+    color: var(--ink);
+    min-height: 38px;
+}
+.house-field .choice-trigger:hover, .house-field .choice-trigger[aria-expanded=true] { border-color: var(--accent) }
+.house-field .relation input[value=""] + button { color: var(--muted) }
 .house-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
 .house-actions .button { padding: 8px 15px; min-height: 40px; font-size: 14px }
 .house-actions .button:not(.primary) { background: var(--panel) }
@@ -466,7 +484,7 @@ dialog.house-dialog {
     .house-dialog::backdrop { backdrop-filter: none }
 }
 #action-status { margin: 12px 16px 0; padding: 8px 12px; background: var(--hover); border-radius: var(--small); font-size: 14px }
-.house-fields [aria-invalid=true] { border-color: var(--danger) }
+.house-editor .house-fields [aria-invalid=true] { border-color: var(--danger) }
 .info-block {
     min-width: 0;
     border: 1px solid var(--line);
@@ -474,8 +492,16 @@ dialog.house-dialog {
     padding: 18px 20px;
     background: var(--field);
 }
-.info-block h3, .info-block h4, .mini-chp { display: flex; align-items: center; gap: 10px }
+.info-block h3, .info-block h4, #house-fields:enabled .mini-chp { display: flex; align-items: center; gap: 10px }
 .info-block h3 { margin: 0 0 16px; font-size: 18px; letter-spacing: -.02em; line-height: 1.25 }
+.house-editor .units-toolbar { flex-wrap: wrap; padding-top: 0 }
+.house-editor .units-toolbar h3 { margin: 0 }
+.house-editor .edit-mode { margin-left: auto }
+.house-editor > .house-hint:not(:empty) { margin-top: 8px; color: var(--accent) }
+.house-editor fieldset { min-width: 0; border: 0; padding: 0; margin: 0 }
+.house-editor fieldset:disabled :is(input, textarea, .relation, select, .house-hint, .edit-hint, #electricity-hint),
+.house-editor fieldset:enabled .house-value { display: none }
+.house-value { display: block; font-size: 15px; color: var(--ink); white-space: pre-wrap }
 .info-block h4 { margin: 16px 0 10px; font-size: 14px; font-weight: 650 }
 .info-block h4::after { content: ""; height: 1px; background: var(--line); flex: 1 }
 .enterprise-info, .house-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; margin: 0 }
@@ -483,9 +509,10 @@ dialog.house-dialog {
 .house-fields + .house-fields { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px }
 .info-block .full-row { grid-column: 1 / -1 }
 .info-block dt, .house-fields label { font-size: 13px; color: var(--muted) }
-.info-block dd { margin: 3px 0 0; font-weight: 500; font-variant-numeric: tabular-nums; white-space: pre-line }
+.info-block dd, .house-value { margin: 3px 0 0; font-weight: 500; font-variant-numeric: tabular-nums }
+.info-block dd { white-space: pre-line }
 .house-fields label { min-width: 0 }
-.house-fields :is(input:not([type=checkbox]), textarea) {
+.house-fields label > :is(input:not([type=checkbox], [type=search]), textarea) {
     display: block;
     color: var(--ink);
     font-size: 15px;
@@ -501,7 +528,7 @@ dialog.house-dialog {
 #amount-hint { margin-bottom: 10px }
 #electricity-hint { display: block; margin-top: 5px }
 .house-fields input:not([readonly]) + #electricity-hint { display: none }
-.house-fields .mini-chp { align-self: end; min-height: 38px; color: var(--ink); font-size: 15px; cursor: pointer }
+#house-fields:enabled .mini-chp { align-self: end; min-height: 38px; color: var(--ink); font-size: 15px; cursor: pointer }
 .mini-chp input {
     appearance: none;
     cursor: pointer;
@@ -526,23 +553,23 @@ dialog.house-dialog {
 @media (width > calc(760px * .8)) and (height < calc(920px * .8)) {
     .house-title { padding-block: 14px 8px }
     .house-tabs button { padding-block: 8px }
-    #general-info { padding: 12px 16px; gap: 14px }
+    #general-info, #auxiliary-info { padding: 12px 16px; gap: 14px }
     .info-block { padding: 12px 16px }
     .info-block h3 { margin-bottom: 10px }
     .info-block h4 { margin: 10px 0 6px }
     .house-fields { row-gap: 8px }
     .house-fields + .house-fields { margin-top: 10px; padding-top: 8px }
-    .info-block dd { margin-top: 1px }
+    .info-block dd, .house-value { margin-top: 1px }
 }
 @container (width < 840px) {
-    #general-info { grid-template-columns: 1fr; padding: 14px }
+    #general-info, #auxiliary-info { grid-template-columns: 1fr; padding: 14px }
 }
 @container (width < 1100px) {
     .house-fields label:has([name=name], [name=address]) { grid-column: 1 / -1 }
 }
 @container (width < 440px) {
     .info-block { padding: 14px }
-    .house-fields, .enterprise-info { grid-template-columns: 1fr; row-gap: 12px }
+    .house-fields, .enterprise-info, #auxiliary-info .house-fields { grid-template-columns: 1fr; row-gap: 12px }
 }
 @container page (max-width: 1130px) {
     .house-tabs { grid-template-columns: 1fr 1fr 1.15fr; padding: 0 12px 12px }
