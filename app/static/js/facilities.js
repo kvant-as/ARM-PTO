@@ -20,9 +20,22 @@ const unitsInfo = document.querySelector("#units-info");
 const unitsBottom = document.querySelector("#units-bottom");
 const unitsStatus = document.querySelector("#units-status");
 const addUnit = document.querySelector("#add-unit");
-const equipmentPanel = document.querySelector("#panel-equipment");
-const equipmentInfo = document.querySelector("#equipment-info");
-const equipmentTables = document.querySelector("#equipment-tables");
+const houseSections = ["equipment", "heat-network"].map(key => {
+    const panel = document.getElementById("panel-" + key);
+    const tab = document.getElementById("tab-" + key);
+    const info = document.getElementById(key + "-info");
+    const tables = document.getElementById(key + "-tables");
+    const hint = document.getElementById(key + "-hint");
+    const loader = tableLoader(info, document.getElementById(key + "-status"), () => {
+        setupTableRows(info, tables);
+        setTableEditing(tables, false);
+        for (const button of tables.querySelectorAll(".unit-tools button")) button.disabled = false;
+        info.hidden = true;
+        tables.hidden = false;
+    });
+    return {panel, tab, info, tables, hint, loader};
+});
+const [equipmentSection, heatNetworkSection] = houseSections;
 const actions = document.querySelector(".house-actions");
 const addHouse = document.querySelector("#add-house");
 const deleteHouse = document.querySelector("#delete-house");
@@ -32,7 +45,6 @@ const actionStatus = document.querySelector("#action-status");
 
 let generalRequest;
 let unitsUrl;
-let equipmentUrl;
 let houseTab = tabs[0];
 let selectedUrl;
 let selectedKind;
@@ -54,7 +66,8 @@ function confirmDiscard(proceed) {
 function reflectChanges() {
     const changed = deletions.length || house.querySelector(".unit-dirty");
     dirty = deletingHouse || !!changed || !!house.querySelector(".house-editor.has-changes");
-    unitsHint.textContent = equipmentHint.textContent = changed ? "Есть несохранённые изменения" : "";
+    unitsHint.textContent = changed ? "Есть несохранённые изменения" : "";
+    for (const {hint} of houseSections) hint.textContent = unitsHint.textContent;
     notifyAction();
 }
 
@@ -140,7 +153,8 @@ async function loadGeneral(url) {
     generalRequest = new AbortController();
     const {signal} = generalRequest;
     addHouse.disabled = true;
-    equipmentTables.inert = unitsInfo.inert = unitsBottom.inert = editUnits.disabled = addUnit.disabled = true;
+    for (const {tables} of houseSections) tables.inert = true;
+    unitsInfo.inert = unitsBottom.inert = editUnits.disabled = addUnit.disabled = true;
     generalInfo.replaceChildren();
     auxiliaryInfo.replaceChildren();
     auxiliaryInfo.parentElement.scrollTop = 0;
@@ -158,7 +172,8 @@ async function loadGeneral(url) {
         generalInfo.innerHTML = html;
         addHouse.disabled = false;
         const form = generalInfo.querySelector("form");
-        equipmentTables.inert = unitsInfo.inert = !form;
+        for (const {tables} of houseSections) tables.inert = !form;
+        unitsInfo.inert = !form;
         unitsBottom.inert = !form || split === 100;
         editUnits.disabled = addUnit.disabled = !form || !unitsInfo.querySelector("table");
         if (form) {
@@ -193,15 +208,18 @@ async function loadGeneral(url) {
 
 function resetTables() {
     unitLoader.reset();
-    equipmentLoader.reset();
     if (house.querySelector(".choice-popup")) closeChoices?.(false);
     resetUnitDetails();
-    for (const body of equipmentTables.querySelectorAll("tbody")) body.remove();
-    for (const panel of equipmentTables.querySelectorAll(".unit-details")) panel.scrollTo(0, 0);
-    equipmentTables.hidden = true;
-    equipmentInfo.hidden = false;
-    setTableEditing(equipmentTables, false);
-    unitsHint.textContent = equipmentHint.textContent = "";
+    for (const {loader, tables, info, hint} of houseSections) {
+        loader.reset();
+        for (const body of tables.querySelectorAll("tbody")) body.remove();
+        for (const panel of tables.querySelectorAll(".unit-details")) panel.scrollTo(0, 0);
+        tables.hidden = true;
+        info.hidden = false;
+        setTableEditing(tables, false);
+        hint.textContent = "";
+    }
+    unitsHint.textContent = "";
     editUnits.disabled = addUnit.disabled = true;
     setTableEditing(unitsTop, false);
     unitsInfo.scrollTo(0, 0);
@@ -244,15 +262,11 @@ const unitLoader = tableLoader(unitsInfo, unitsStatus, () => {
     setupUnitTable();
     editUnits.disabled = addUnit.disabled = unitsInfo.inert;
 });
-const equipmentLoader = tableLoader(equipmentInfo, document.querySelector("#equipment-status"), () => {
-    setupEquipmentTables();
-    equipmentInfo.hidden = true;
-    equipmentTables.hidden = false;
-});
 
 function loadActiveTable() {
     if (!unitsPanel.hidden) return unitLoader.load(unitsUrl);
-    if (!equipmentPanel.hidden) return equipmentLoader.load(equipmentUrl);
+    const active = houseSections.find(({panel}) => !panel.hidden);
+    if (active) return active.loader.load(active.url);
 }
 
 function activateTab(group, selected) {
@@ -296,11 +310,12 @@ function highlightObject(button) {
     button?.setAttribute("aria-current", "true");
 }
 
-function showObject(url, kind, {withoutHouses = false, units, equipment} = {}) {
+function showObject(url, kind, {withoutHouses = false, units, equipment, heatNetwork} = {}) {
     resetDrafts();
     resetTables();
     unitsUrl = units;
-    equipmentUrl = equipment;
+    equipmentSection.url = equipment;
+    heatNetworkSection.url = heatNetwork;
     selectedUrl = url;
     selectedKind = kind;
     selectedWithoutHouses = withoutHouses;
@@ -350,7 +365,7 @@ function selectTreeObject(button) {
         }
         showObject(button.dataset.general, isEnterprise ? "enterprise" : "house", {
             withoutHouses: isEnterprise && !enterprise.querySelector("[data-house]"),
-            units: button.dataset.units, equipment: button.dataset.equipment
+            units: button.dataset.units, equipment: button.dataset.equipment, heatNetwork: button.dataset.heatNetwork
         });
     }
     highlightObject(button);
@@ -548,9 +563,10 @@ function prepareSave(form) {
         values.details = changedDetails(row).map(detail => previewTableRow(detail, title));
         data.append("unit_changes", JSON.stringify(values));
     }
-    const equipmentRows = [...equipmentTables.querySelectorAll(".unit-dirty")];
+    const equipmentRows = [...house.querySelectorAll(".house-tables .unit-dirty")];
     for (const row of equipmentRows) {
-        data.append("equipment_changes", JSON.stringify(previewTableRow(row, "Оборудование котельной")));
+        const title = equipmentSection.tables.contains(row) ? equipmentSection.tab.textContent.trim() : "";
+        data.append("equipment_changes", JSON.stringify(previewTableRow(row, title)));
     }
     if (!houseChanged && !changedRows.length && !equipmentRows.length && !deletions.length) return null;
     catalogDrafts.append(data);
@@ -573,9 +589,10 @@ function showUnitError(row, name, detailIndex) {
 }
 
 function showEquipmentError(row, name) {
-    selectTab(document.querySelector("#tab-equipment"));
-    selectEquipmentTab(document.getElementById("tab-" + row.dataset.kind));
-    setTableEditing(equipmentTables, true);
+    const section = houseSections.find(({tables}) => tables.contains(row));
+    selectTab(section.tab);
+    if (section === equipmentSection) selectEquipmentTab(document.getElementById("tab-" + row.dataset.kind));
+    setTableEditing(section.tables, true);
     return focusTableField(row, name);
 }
 
@@ -658,7 +675,9 @@ async function writeHouse(form, save) {
         } else {
             title.querySelector("h2").textContent = result.name;
             title.querySelector("p").textContent = generalInfo.querySelector(".enterprise-info dd").textContent;
-            showObject(result.url, "house", {units: result.units_url, equipment: result.equipment_url});
+            showObject(result.url, "house", {
+                units: result.units_url, equipment: result.equipment_url, heatNetwork: result.heat_network_url
+            });
             preferredUnitId = selectedId;
         }
         notifyAction(result.message);
@@ -673,6 +692,12 @@ async function writeHouse(form, save) {
 }
 
 function validateDetailRow(row, showError) {
+    if (row.dataset.kind === "heat_network_segments" &&
+        ![...row.querySelectorAll(cellSelector)].some(field => field.value.trim())) {
+        showError("number");
+        notifyAction("Заполните хотя бы одно поле участка теплотрассы.", true);
+        return false;
+    }
     for (const field of row.querySelectorAll("input[name]")) {
         let error;
         if (field.type === "hidden" && !field.value && field.nextElementSibling.hasAttribute("data-required")) {
@@ -724,7 +749,7 @@ saveHouse.onclick = () => {
             if (!validateDetailRow(detail, name => showUnitError(row, name, index))) return;
         }
     }
-    for (const row of equipmentTables.querySelectorAll(".unit-dirty")) {
+    for (const row of house.querySelectorAll(".house-tables .unit-dirty")) {
         if (!validateDetailRow(row, name => showEquipmentError(row, name))) return;
     }
     const save = prepareSave(form);

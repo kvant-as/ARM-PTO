@@ -1,11 +1,13 @@
 {% from "ui.html" import icon %}
+{% from "facilities/unit_cells.html" import amount %}
 <div class="editor compact">
     <div class="editor-head">
         <span class="mini danger">{{ icon('trash', 24) }}</span>
         <div>
             {% if detail %}
             <h2>Удалить {{ {'fuels': 'вид топлива', 'tests': 'РНИ', 'flushes': 'промывку',
-                            'pumps': 'насос', 'meters': 'прибор учёта'}[kind] }} № {{ detail.id }}?</h2>
+                            'pumps': 'насос', 'meters': 'прибор учёта',
+                            'heat_network_segments': 'участок теплотрассы'}[kind] }} № {{ detail.id }}?</h2>
             {% else %}
             <h2>Удалить котлоагрегат № {{ row.id }}?</h2>
             {% endif %}
@@ -23,6 +25,12 @@
         <dt>Модель прибора</dt><dd>{{ detail.meter_model_id_label or '№ ' ~ detail.meter_model_id }}</dd>
         <dt>Дата поверки</dt><dd>{{ detail.verified_at.strftime('%d.%m.%Y') if detail.verified_at else '—' }}</dd>
         <dt>Количество</dt><dd>{{ detail.quantity }}</dd>
+        {% elif kind == 'heat_network_segments' %}
+        <dt>Номер</dt><dd>{{ detail.number or '—' }}</dd>
+        <dt>{{ labels.length }}</dt><dd>{{ amount(detail.length) or '—' }}</dd>
+        <dt>{{ labels.pipe_diameter }}</dt><dd>{{ amount(detail.pipe_diameter) or '—' }}</dd>
+        <dt>Тип прокладки</dt><dd>{{ detail.installation_type_id_label or '—' }}</dd>
+        <dt>Тип изоляции</dt><dd>{{ detail.insulation_type_id_label or '—' }}</dd>
         {% elif detail %}
         <dt>Котлоагрегат</dt><dd>{{ model.brand or '—' }} · № {{ row.id }}</dd>
         {% if kind == 'fuels' %}

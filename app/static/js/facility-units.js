@@ -1,13 +1,13 @@
 const unitsHint = document.querySelector("#units-hint");
-const equipmentHint = document.querySelector("#equipment-hint");
 const unitsTop = document.querySelector("#units-top");
 const editUnits = unitsTop.querySelector(".edit-mode");
 const editDetails = unitsBottom.querySelector(".edit-mode");
 const detailTabs = [...unitsBottom.querySelectorAll('[role="tab"]')];
 const detailButtons = unitsBottom.querySelectorAll("[data-add-detail]");
 const detailPanels = unitsBottom.querySelectorAll(".unit-details");
-const equipmentTabs = [...equipmentTables.querySelectorAll('[role="tab"]')];
-const equipmentButtons = equipmentTables.querySelectorAll("[data-add-detail]");
+const houseTables = houseSections.map(section => section.tables);
+const equipmentTabs = [...equipmentSection.tables.querySelectorAll('[role="tab"]')];
+const equipmentButtons = equipmentSection.tables.querySelectorAll("[data-add-detail]");
 const cellSelector = "input[name], select[name], textarea[name]";
 let selectedUnit;
 let preferredUnitId;
@@ -17,6 +17,11 @@ function setTableEditing(section, editing) {
     if (section.querySelector(".choice-popup")) closeChoices?.(false);
     section.classList.toggle("editing", editing);
     section.querySelector(".edit-mode").setAttribute("aria-pressed", editing);
+    const heading = section.querySelector("th[data-full-width]");
+    if (heading) {
+        const columns = heading.closest("thead").rows[1].cells.length;
+        heading.colSpan = editing ? columns : columns - 1;
+    }
     // Keep selection and document links usable in view mode.
     for (const control of section.querySelectorAll(".choice-trigger, td > input[name], td > select, .unit-actions button")) {
         control.disabled = !editing;
@@ -30,7 +35,7 @@ function setTableEditing(section, editing) {
     }
 }
 
-for (const section of [unitsTop, unitsBottom, equipmentTables]) {
+for (const section of [unitsTop, unitsBottom, ...houseTables]) {
     section.querySelector(".edit-mode").onclick = () => setTableEditing(section, !section.classList.contains("editing"));
 }
 
@@ -55,26 +60,26 @@ document.addEventListener("click", async event => {
     if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const {reference, key} = link.dataset;
     const kind = referenceTabs[reference];
-    const equipment = reference === "pumps" || reference === "meters";
-    if (!equipment && !kind && reference !== "boiler_units") return;
+    const section = houseSections.find(({tables}) => tables.querySelector(`[data-add-detail="${reference}"]`));
+    if (!section && !kind && reference !== "boiler_units") return;
     const dialog = link.closest("dialog");
     const owner = kind ? link.closest(".delete-references").dataset.parent : key;
     event.preventDefault();
-    await selectTab(document.querySelector(equipment ? "#tab-equipment" : "#tab-units"));
+    await selectTab(section ? section.tab : document.querySelector("#tab-units"));
     if (!dialog.open || !link.isConnected) return;
     const unit = unitsInfo.querySelector(`[data-unit="${owner}"]`);
-    const row = equipment ? equipmentTables.querySelector(`[data-kind="${reference}"][data-detail="${key}"]`)
+    const row = section ? section.tables.querySelector(`[data-kind="${reference}"][data-detail="${key}"]`)
         : kind ? unitsBottom.querySelector(`tbody[data-owner="${owner}"] [data-kind="${kind}"][data-detail="${key}"]`) : unit;
-    if ((!equipment && !unit) || !row) {
+    if ((!section && !unit) || !row) {
         // A record added in another session may not be in the local draft.
         link.removeAttribute("data-reference");
         link.querySelector("span").textContent = "Нет в текущей таблице. Открыть в администрировании";
         return;
     }
     dialog.addEventListener("close", () => {
-        if (!equipment) selectUnit(unit);
-        if (equipment) {
-            selectEquipmentTab(document.getElementById("tab-" + reference));
+        if (!section) selectUnit(unit);
+        if (section) {
+            if (section === equipmentSection) selectEquipmentTab(document.getElementById("tab-" + reference));
         } else if (kind) {
             selectDetailTab(document.getElementById("tab-" + kind));
             revealDetails();
@@ -139,13 +144,6 @@ function setupRecordFields(panel) {
     }
 }
 
-function setupEquipmentTables() {
-    setupTableRows(equipmentInfo, equipmentTables);
-    setTableEditing(equipmentTables, false);
-    equipmentTables.querySelector(".edit-mode").disabled = false;
-    for (const button of equipmentButtons) button.disabled = false;
-}
-
 function setupUnitTable() {
     setupTableRows(unitsInfo, unitsPanel);
     setTableEditing(unitsTop, false);
@@ -157,7 +155,8 @@ function setupUnitTable() {
 
 async function reloadSavedTables(selectedId) {
     const url = unitsUrl;
-    const panel = equipmentPanel.hidden ? unitsInfo : equipmentTables.querySelector(".unit-details:not([hidden])");
+    const active = houseSections.find(({panel}) => !panel.hidden);
+    const panel = active ? active.tables.querySelector(".unit-details:not([hidden])") : unitsInfo;
     const {scrollTop, scrollLeft} = panel;
     resetDrafts();
     resetTables();
@@ -196,15 +195,17 @@ function editCell(event) {
         }
     }
     if (input.type === "date") input.removeAttribute("title");
+    if (input.name === "number") input.title = input.value;
     input.removeAttribute("aria-invalid");
     const row = input.closest("[data-unit], [data-detail]");
+    if (row.dataset.kind === "heat_network_segments") row.querySelector("[name=number]").removeAttribute("aria-invalid");
     row.classList.toggle("unit-dirty", !row.dataset.version ||
         [...row.querySelectorAll(cellSelector)].some(field => cellValue(field) !== field.dataset.original));
     if (unitsBottom.contains(row)) markDetailChanges();
     reflectChanges();
 }
 
-for (const panel of [unitsPanel, equipmentTables]) {
+for (const panel of [unitsPanel, ...houseTables]) {
     panel.addEventListener("input", editCell);
     panel.addEventListener("change", event => {
         if (event.target.type === "hidden") editCell(event);
@@ -274,7 +275,10 @@ function previewTableRow(row, title) {
         values[input.name] = value;
         fields.push([control.getAttribute("aria-label"), ...previewValues(input, original, value)]);
     }
-    if (kind) title += " · " + row.closest("table").getAttribute("aria-label") + (detail ? " № " + detail : " · Новая запись");
+    if (kind) {
+        const label = row.closest("table").getAttribute("aria-label");
+        title = (title ? title + " · " : "") + label + (detail ? " № " + detail : " · Новая запись");
+    }
     if (fields.length) previewGroup(title, fields);
     return values;
 }
@@ -283,9 +287,9 @@ function revealDetails() {
     if (unitsBottom.querySelector(".unit-details:not([hidden])").clientHeight < 110) resizeUnits(40);
 }
 
-for (const button of [...detailButtons, ...equipmentButtons]) {
+for (const button of house.querySelectorAll("[data-add-detail]")) {
     button.onclick = () => {
-        const section = button.closest("#units-bottom, #equipment-tables");
+        const section = button.closest("#units-bottom, .house-tables");
         if (section === unitsBottom) {
             if (!selectedUnit) return;
             revealDetails();
@@ -318,8 +322,7 @@ function deleteDetailRow(event) {
     if (!button.dataset.deleteDetail) return removeRow();
     stageRowDeletion(button.dataset.deleteDetail, button, removeRow);
 }
-unitsBottom.addEventListener("click", deleteDetailRow);
-equipmentTables.addEventListener("click", deleteDetailRow);
+for (const section of [unitsBottom, ...houseTables]) section.addEventListener("click", deleteDetailRow);
 
 const divider = document.querySelector("#units-divider");
 let split = Number(preferences.read("pto.units.split", "60"));

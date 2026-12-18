@@ -10,7 +10,8 @@ from sqlalchemy.orm import aliased
 from app.extensions import db
 from app.models import (
     Agency, BoilerFlush, BoilerFuel, BoilerHouse, BoilerModel, BoilerPerformanceTest,
-    BoilerType, BoilerUnit, BurnerModel, Enterprise, MeasurementUnit, Meter, Pump, Territory,
+    BoilerType, BoilerUnit, BurnerModel, Enterprise, HeatNetworkSegment, MeasurementUnit,
+    Meter, Pump, Territory,
 )
 from app.routes.admin import (
     display, field_type, is_local_request, normalized_text, private_response, search_options,
@@ -62,13 +63,16 @@ UNIT_LABELS = {
     "thermal_power_unit_id": "Единица тепловой мощности",
     "electrical_power_unit_id": "Единица электрической мощности",
 }
+DETAIL_LABELS = {**LABELS, "length": "Длина, м", "pipe_diameter": "Диаметр трубы, мм"}
 DETAIL_TABLES = {
     "fuels": BoilerFuel.__table__,
     "tests": BoilerPerformanceTest.__table__,
     "flushes": BoilerFlush.__table__,
 }
 EQUIPMENT_TABLES = {"pumps": Pump.__table__, "meters": Meter.__table__}
-ROW_TABLES = {**DETAIL_TABLES, **EQUIPMENT_TABLES}
+HEAT_NETWORK_TABLES = {"heat_network_segments": HeatNetworkSegment.__table__}
+HOUSE_TABLES = {**EQUIPMENT_TABLES, **HEAT_NETWORK_TABLES}
+ROW_TABLES = {**DETAIL_TABLES, **HOUSE_TABLES}
 ROW_COLUMNS = {
     key: [c for c in table.c if c.name not in ("id", "boiler_unit_id", "boiler_house_id")]
     for key, table in ROW_TABLES.items()
@@ -144,7 +148,7 @@ def enterprise_tree(show_all=False, query="", offset=0, limit=PAGE_SIZE, sort=""
 def index():
     return render_template(
         "facilities/index.html", house_fields=HOUSE_FIELDS, detail_columns=ROW_COLUMNS,
-        labels=LABELS, titles=TITLES, field_type=field_type, **enterprise_tree(),
+        labels=DETAIL_LABELS, titles=TITLES, field_type=field_type, **enterprise_tree(),
     )
 
 
@@ -280,16 +284,25 @@ def units(house_id):
 
 @facilities_bp.get("/boiler-houses/<int(signed=True):house_id>/equipment")
 def equipment(house_id):
+    return house_table_rows(house_id, EQUIPMENT_TABLES)
+
+
+@facilities_bp.get("/boiler-houses/<int(signed=True):house_id>/heat-network")
+def heat_network(house_id):
+    return house_table_rows(house_id, HEAT_NETWORK_TABLES)
+
+
+def house_table_rows(house_id, tables):
     if not -(2**31) <= house_id < 2**31 or db.session.get(BoilerHouse, house_id) is None:
         abort(404)
     records = {
         key: db.session.execute(detail_query(key).where(table.c.boiler_house_id == house_id)).mappings().all()
-        for key, table in EQUIPMENT_TABLES.items()
+        for key, table in tables.items()
     }
     return render_template(
         "facilities/equipment.html", records=records, house_id=house_id,
-        detail_columns=ROW_COLUMNS, detail_tables=EQUIPMENT_TABLES,
-        labels=LABELS, titles=TITLES, field_type=field_type, unit_version=unit_version,
+        detail_columns=ROW_COLUMNS, detail_tables=tables,
+        labels=DETAIL_LABELS, titles=TITLES, field_type=field_type, unit_version=unit_version,
     )
 
 
@@ -313,7 +326,7 @@ def current_unit(house_id, unit_id, version=None):
 
 
 def row_parent(key):
-    return "boiler_house_id" if key in EQUIPMENT_TABLES else "boiler_unit_id"
+    return "boiler_house_id" if key in HOUSE_TABLES else "boiler_unit_id"
 
 
 def current_detail(parent_id, key, detail_id, version):
@@ -365,7 +378,10 @@ def prepare_details(parent_id, records, catalogs, tables):
                     value = values[name].replace(year=value.year, month=value.month, day=value.day)
                 values[name] = value
         except ValueError as exc:
-            return None, {"detail_index": index, "field": column.name, "message": f"{LABELS[column.name]} — {exc}."}
+            return None, {"detail_index": index, "field": column.name, "message": f"{DETAIL_LABELS[column.name]} — {exc}."}
+        if key == "heat_network_segments" and not any(values[c.name] is not None for c in ROW_COLUMNS[key]):
+            return None, {"detail_index": index, "field": "number",
+                          "message": "Заполните хотя бы одно поле участка теплотрассы."}
         if key == "fuels":
             identity = (values["fuel_type_id"], values["is_primary"])
             if identity in fuels:
@@ -481,10 +497,10 @@ def apply_deletions(house_id, plan):
 @facilities_bp.route("/boiler-houses/<int(signed=True):house_id>/equipment/"
                      "<key>/<int(signed=True):detail_id>/delete", methods=["GET", "POST"])
 def delete_equipment(house_id, key, detail_id):
-    if key not in EQUIPMENT_TABLES:
+    if key not in HOUSE_TABLES:
         abort(404)
     record = current_detail(house_id, key, detail_id, request.form.get("version"))
-    table = EQUIPMENT_TABLES[key]
+    table = HOUSE_TABLES[key]
     version = unit_version(record, table)
     if request.method == "POST":
         return check_deletion(table, detail_id, DETAIL_BLOCKED) or {
@@ -492,7 +508,7 @@ def delete_equipment(house_id, key, detail_id):
             "label": f"{TITLES[key]} № {detail_id}",
         }
     return render_template("facilities/unit_delete.html", house=db.session.get(BoilerHouse, house_id),
-                           detail=record, kind=key, version=version)
+                           detail=record, kind=key, version=version, labels=DETAIL_LABELS)
 
 
 @facilities_bp.route("/boiler-houses/<int(signed=True):house_id>/units/<int(signed=True):unit_id>/"
@@ -622,12 +638,12 @@ def save_changes(enterprise_id, house_id):
         rows = [json.loads(raw) for raw in equipment_changes]
     except ValueError:
         abort(400)
-    equipment_rows, error = prepare_details(house_id, rows, catalogs, EQUIPMENT_TABLES)
+    equipment_rows, error = prepare_details(house_id, rows, catalogs, HOUSE_TABLES)
     if error:
         return {"equipment_index": error.pop("detail_index"), **error}, 422
     matches = catalogs.matches
     for key, records in equipment_rows.items():
-        matches.extend(object_matches(EQUIPMENT_TABLES[key], records, draft_keys=catalogs.created.values()))
+        matches.extend(object_matches(HOUSE_TABLES[key], records, draft_keys=catalogs.created.values()))
     if values:
         matches.extend(object_matches(BoilerHouse.__table__, [{**vars(house), **values}]))
     matches.extend(object_matches(BoilerUnit.__table__, [
@@ -658,6 +674,7 @@ def save_changes(enterprise_id, house_id):
         "url": url_for("facilities.general", house_id=house.id),
         "units_url": url_for("facilities.units", house_id=house.id),
         "equipment_url": url_for("facilities.equipment", house_id=house.id),
+        "heat_network_url": url_for("facilities.heat_network", house_id=house.id),
         "saved_unit_ids": [unit.id for unit, _, _ in pending],
         "name": house.name,
         "message": "Котельная добавлена." if house_id is None else "Изменения сохранены.",
@@ -672,7 +689,7 @@ def delete_house(house_id):
     for item in deletion_plan():
         if item["kind"] == "unit":
             excluded["boiler_units"].append(item["id"])
-        elif item["kind"] in EQUIPMENT_TABLES:
+        elif item["kind"] in HOUSE_TABLES:
             excluded[item["kind"]].append(item["id"])
     return check_deletion(BoilerHouse.__table__, house_id, HOUSE_BLOCKED, excluded) or {"can_delete": True}
 

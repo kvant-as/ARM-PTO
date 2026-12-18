@@ -10,7 +10,8 @@ from app import create_app, db
 from app.models import (
     Agency, BoilerFlush, BoilerFuel, BoilerHouse, BoilerModel, BoilerPerformanceTest, BoilerType,
     BoilerUnit, BurnerModel, CombustionControllerModel, DeaeratorModel, Document, EconomizerModel,
-    EnergyResourceType, Enterprise, FuelOilHeaterModel, InstallationLocation, MeasurementUnit,
+    EnergyResourceType, Enterprise, FuelOilHeaterModel, HeatNetworkSegment, InstallationLocation,
+    InstallationType, InsulationType, MeasurementUnit,
     Meter, MeterModel, MeterType, Organization, Pump, PumpModel, PumpType, Reagent, Territory,
     WaterHeaterModel, WaterTreatmentSystemModel,
 )
@@ -46,8 +47,9 @@ class FacilitiesTest(unittest.TestCase):
         self.assertEqual(page.count('role="tabpanel"'), 10)
         self.assertRegex(page, r'id="tab-heat-network" aria-controls="panel-heat-network"[^>]*>\s*Теплотрасса\s*</button>')
         self.assertIn('id="panel-heat-network" aria-labelledby="tab-heat-network" tabindex="0" hidden', page)
-        self.assertEqual(page.count('class="button edit-mode"'), 3)
-        for target in ("units-info", "panel-fuels panel-tests panel-flushes", "panel-pumps panel-meters"):
+        self.assertEqual(page.count('class="button edit-mode"'), 4)
+        for target in ("units-info", "panel-fuels panel-tests panel-flushes", "panel-pumps panel-meters",
+                       "panel-heat_network_segments"):
             self.assertIn(f'aria-controls="{target}" aria-pressed="false"', page)
         for key in ("fuels", "tests", "flushes", "pumps", "meters"):
             self.assertIn(f'id="tab-{key}" aria-controls="panel-{key}"', page)
@@ -66,7 +68,8 @@ class FacilitiesTest(unittest.TestCase):
         self.assertIn('autofocus>Остаться</button>', page)
         for path in ("/facilities/", "/facilities/enterprises?all=1",
                      "/facilities/enterprises/1/general", "/facilities/boiler-houses/1/general",
-                     "/facilities/boiler-houses/1/units", "/facilities/boiler-houses/1/equipment"):
+                     "/facilities/boiler-houses/1/units", "/facilities/boiler-houses/1/equipment",
+                     "/facilities/boiler-houses/1/heat-network"):
             remote = self.client.get(path, environ_overrides={"REMOTE_ADDR": "192.0.2.1"})
             self.assertEqual(remote.status_code, 403)
 
@@ -875,6 +878,85 @@ class FacilitiesTest(unittest.TestCase):
         self.assertIsNone(db.session.get(Pump, 1))
         self.assertIsNone(db.session.get(Meter, 1))
         self.assertIsNotNone(db.session.get(BoilerHouse, 1))
+
+    def test_heat_network_create_display_edit(self):
+        base, token = self.equipment_fixture()
+        db.session.add(InstallationType(id=1, name="Подземная"))
+        db.session.commit()
+        page = self.client.get("/facilities/").get_data(as_text=True)
+        self.assertIn(f'data-heat-network="{base}heat-network"', page)
+        self.assertIn('data-add-detail="heat_network_segments"', page)
+        self.assertIn('scope="colgroup" colspan="5" data-full-width>Участок теплотрассы</th>', page)
+        self.assertIn('<th scope="col">Длина, м</th>', page)
+        self.assertIn('<th scope="col">Диаметр трубы, мм</th>', page)
+        self.assertIn('name="number" aria-label="Номер" maxlength="300"', page)
+        self.assertEqual(self.client.get("/facilities/boiler-houses/3/heat-network").status_code, 404)
+        segment = dict(kind="heat_network_segments", boiler_house_id="2", number="ТК-0010",
+                       length="120,5", pipe_diameter="100", installation_type_id="1", insulation_type_id="draft-1")
+        result = self.client.post(base + "save", data={
+            **token, "draft-1": json.dumps(dict(name="Минеральная вата")),
+            "equipment_changes": [json.dumps(dict(kind="meters", meter_model_id="1", quantity="1")),
+                                  json.dumps(segment)],
+        })
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json["heat_network_url"], base + "heat-network")
+        html = self.client.get(base + "heat-network").get_data(as_text=True)
+        for value in ('value="ТК-0010"', 'value="120,5"', 'value="100"', "Подземная", "Минеральная вата"):
+            self.assertIn(value, html)
+        self.assertNotIn("ТЭМ-104", html)
+        self.assertNotIn("ТК-0010", self.client.get(base + "equipment").get_data(as_text=True))
+        other = self.client.get("/facilities/boiler-houses/2/heat-network").get_data(as_text=True)
+        self.assertNotIn("data-detail=", other)
+        version = re.search(r'data-version="([^"]+)"', html)[1]
+        update = dict(kind=segment["kind"], id="1", version=version, length="0", insulation_type_id="")
+        data = {**token, "equipment_changes": json.dumps(update)}
+        self.assertEqual(self.client.post(base + "save", data=data).status_code, 200)
+        row = db.session.get(HeatNetworkSegment, 1)
+        self.assertEqual((row.number, row.length, row.pipe_diameter), ("ТК-0010", Decimal("0"), Decimal("100")))
+        self.assertIsNone(row.insulation_type_id)
+        self.assertEqual(self.client.post(base + "save", data=data).status_code, 409)
+
+    def test_heat_network_validation_and_duplicates(self):
+        base, token = self.equipment_fixture()
+        segment = dict(kind="heat_network_segments", number="0010", insulation_type_id="draft-1")
+        data = {**token, "draft-1": json.dumps(dict(name="ППУ"))}
+        for invalid, field in [({}, "number"), (dict(number="1" * 301), "number"),
+                               (dict(length="5,01"), "length"), (dict(pipe_diameter="abc"), "pipe_diameter"),
+                               (dict(installation_type_id="4"), "installation_type_id")]:
+            data["equipment_changes"] = [json.dumps(segment), json.dumps(dict(kind=segment["kind"], **invalid))]
+            result = self.client.post(base + "save", data=data)
+            self.assertEqual(result.status_code, 422)
+            self.assertEqual((result.json["equipment_index"], result.json["field"]), (1, field))
+            self.assertIsNone(db.session.get(InsulationType, 1))
+        data["equipment_changes"] = [json.dumps(segment)] * 2
+        result = self.client.post(base + "save", data=data)
+        self.assertEqual(result.status_code, 409)
+        self.assertIn("ППУ", result.json["comparison"])
+        self.assertIsNone(db.session.get(HeatNetworkSegment, 1))
+        data["duplicate_confirmation"] = result.json["duplicate_confirmation"]
+        self.assertEqual(self.client.post(base + "save", data=data).status_code, 200)
+        self.assertEqual(db.session.get(HeatNetworkSegment, 2).number, "0010")
+
+    def test_heat_network_staged_deletion(self):
+        base, token = self.equipment_fixture()
+        db.session.add(HeatNetworkSegment(id=3, boiler_house_id=1, number="А-10", length=0))
+        db.session.commit()
+        path = base + "equipment/heat_network_segments/3/delete"
+        self.assertIn("А-10", self.client.get(path).get_data(as_text=True))
+        blocked = self.client.post(base + "delete", data=token)
+        self.assertIn('data-reference="heat_network_segments"', blocked.json["references"])
+        plan = self.client.post(path, data=self.form_tokens(path)).json["deletion"]
+        data = {**token, "deletion": json.dumps(plan)}
+        self.assertTrue(self.client.post(base + "delete", data=data).json["can_delete"])
+        other = "/facilities/boiler-houses/2/"
+        wrong = {**data, **self.form_tokens(other + "general")}
+        self.assertEqual(self.client.post(other + "save", data=wrong).status_code, 404)
+        db.session.get(HeatNetworkSegment, 3).length = 1
+        db.session.commit()
+        self.assertEqual(self.client.post(base + "save", data=data).status_code, 409)
+        data["deletion"] = json.dumps(self.client.post(path, data=self.form_tokens(path)).json["deletion"])
+        self.assertEqual(self.client.post(base + "save", data=data).status_code, 200)
+        self.assertIsNone(db.session.get(HeatNetworkSegment, 3))
 
     def test_house_cannot_delete_with_pump(self):
         self.enterprise(7, "Завод")

@@ -52,6 +52,9 @@
         <input type="date" name="{{ c.name }}" aria-label="{{ labels[c.name] }}" {% if not c.nullable %}required{% endif %}
                {% if value %}value="{{ value.date().isoformat() }}" title="{{ value.strftime('%d.%m.%Y %H:%M') }}"{% endif %}>
         {% if c.nullable %}<span class="date-display"></span>{% endif %}
+        {% elif field_type(c) == 'text' %}
+        <input type="text" name="{{ c.name }}" aria-label="{{ labels[c.name] }}" maxlength="{{ c.type.length }}"
+               value="{{ value or '' }}" title="{{ value or '' }}" autocomplete="off" placeholder="—">
         {% elif field_type(c) == 'integer' %}
         <input inputmode="numeric" name="{{ c.name }}" aria-label="{{ labels[c.name] }}"
                value="{{ value if value is not none else '' }}" autocomplete="off" placeholder="—" {% if not c.nullable %}required{% endif %}>

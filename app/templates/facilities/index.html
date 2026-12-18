@@ -96,22 +96,20 @@
                      aria-controls="units-top units-bottom" aria-label="Высота таблицы котлоагрегатов"
                      title="Перетащите для изменения высоты. Двойной щелчок вернёт исходную высоту."
                      aria-valuemin="0" aria-valuemax="100" aria-valuenow="60"></div>
-                {% with equipment = false %}{% include "facilities/unit_details.html" %}{% endwith %}
-                {% elif key == 'equipment' %}
-                <div id="equipment-status" class="empty" role="status" hidden>
-                    Не удалось загрузить оборудование котельной
+                {% with section = key %}{% include "facilities/unit_details.html" %}{% endwith %}
+                {% elif key in ('equipment', 'heat-network') %}
+                <div id="{{ key }}-status" class="empty" role="status" hidden>
+                    Не удалось загрузить {{ 'оборудование котельной' if key == 'equipment' else 'участки теплотрассы' }}
                     <button class="button" type="button">Повторить</button>
                 </div>
-                <div id="equipment-info"></div>
-                {% with equipment = true %}{% include "facilities/unit_details.html" %}{% endwith %}
+                <div id="{{ key }}-info"></div>
+                {% with section = key %}{% include "facilities/unit_details.html" %}{% endwith %}
                 {% elif key == 'auxiliary' %}
                 <div id="auxiliary-status" class="empty" role="status" hidden>
                     <p></p>
                     <button class="button" type="button" hidden>Повторить</button>
                 </div>
                 <div id="auxiliary-info"></div>
-                {% else %}
-                <p class="empty">{{ icon('document', 28) }}Данные раздела пока недоступны</p>
                 {% endif %}
             </div>
             {% endfor %}
