@@ -16,14 +16,23 @@ class BoilerUnit(db.Model):
     boiler_model_id: Mapped[int] = mapped_column(ForeignKey("boiler_models.id"))  # [КодМарки]
     inventory_number: Mapped[str | None] = mapped_column(String(50))  # [ИнвНомер]
     registration_number: Mapped[str | None] = mapped_column(String(50))  # [РегНомер]
-    thermal_power_unit_id: Mapped[int | None] = mapped_column()  # [ЕдИзмМощностьТЭ]
+    # SQL Server: [ЕдИзмМощностьТЭ]
+    thermal_power_unit_id: Mapped[int | None] = mapped_column(
+        ForeignKey("measurement_units.id", name="fk_boiler_units_thermal_power_unit_id")
+    )
     rated_thermal_power: Mapped[Decimal | None] = mapped_column(Numeric(12, 3))  # [НомМощностьТЭ]
-    burner_id: Mapped[int | None] = mapped_column()  # [КодГорелки]
+    # SQL Server: [КодГорелки]
+    burner_id: Mapped[int | None] = mapped_column(
+        ForeignKey("burner_models.id", name="fk_boiler_units_burner_id")
+    )
     # SQL Server: [КПД_Осн_ТЭ]
     primary_thermal_efficiency: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
     # SQL Server: [КПД_Рез_ТЭ]
     backup_thermal_efficiency: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
-    electrical_power_unit_id: Mapped[int | None] = mapped_column()  # [ЕдИзмМощностьЭЭ]
+    # SQL Server: [ЕдИзмМощностьЭЭ]
+    electrical_power_unit_id: Mapped[int | None] = mapped_column(
+        ForeignKey("measurement_units.id", name="fk_boiler_units_electrical_power_unit_id")
+    )
     # SQL Server: [НомМощностьЭЭ]
     rated_electrical_power: Mapped[Decimal | None] = mapped_column(Numeric(12, 3))
     # SQL Server: [КПД_Осн_ЭЭ]

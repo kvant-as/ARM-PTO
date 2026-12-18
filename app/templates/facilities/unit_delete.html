@@ -1,0 +1,59 @@
+{% from "ui.html" import icon %}
+{% from "facilities/unit_cells.html" import amount %}
+<div class="editor compact">
+    <div class="editor-head">
+        <span class="mini danger">{{ icon('trash', 24) }}</span>
+        <div>
+            {% if detail %}
+            <h2>Удалить {{ {'fuels': 'вид топлива', 'tests': 'РНИ', 'flushes': 'промывку',
+                            'pumps': 'насос', 'meters': 'прибор учёта',
+                            'heat_network_segments': 'участок теплотрассы'}[kind] }} № {{ detail.id }}?</h2>
+            {% else %}
+            <h2>Удалить котлоагрегат № {{ row.id }}?</h2>
+            {% endif %}
+            <p>Строка исчезнет из таблицы. Удаление вступит в силу после нажатия «Сохранить».</p>
+        </div>
+        <button type="button" class="dismiss" aria-label="Закрыть">{{ icon('close') }}</button>
+    </div>
+    <dl class="record-summary">
+        <dt>Котельная</dt><dd>{{ house.name }} · № {{ house.id }}</dd>
+        {% if kind == 'pumps' %}
+        <dt>Марка</dt><dd>{{ detail.pump_model_id_label or '№ ' ~ detail.pump_model_id }}</dd>
+        <dt>Тип</dt><dd>{{ detail.pump_type_id_label or '№ ' ~ detail.pump_type_id }}</dd>
+        <dt>Количество насосов</dt><dd>{{ detail.pump_count if detail.pump_count is not none else '—' }}</dd>
+        {% elif kind == 'meters' %}
+        <dt>Модель прибора</dt><dd>{{ detail.meter_model_id_label or '№ ' ~ detail.meter_model_id }}</dd>
+        <dt>Дата поверки</dt><dd>{{ detail.verified_at.strftime('%d.%m.%Y') if detail.verified_at else '—' }}</dd>
+        <dt>Количество</dt><dd>{{ detail.quantity }}</dd>
+        {% elif kind == 'heat_network_segments' %}
+        <dt>Номер</dt><dd>{{ detail.number or '—' }}</dd>
+        <dt>{{ labels.length }}</dt><dd>{{ amount(detail.length) or '—' }}</dd>
+        <dt>{{ labels.pipe_diameter }}</dt><dd>{{ amount(detail.pipe_diameter) or '—' }}</dd>
+        <dt>Тип прокладки</dt><dd>{{ detail.installation_type_id_label or '—' }}</dd>
+        <dt>Тип изоляции</dt><dd>{{ detail.insulation_type_id_label or '—' }}</dd>
+        {% elif detail %}
+        <dt>Котлоагрегат</dt><dd>{{ model.brand or '—' }} · № {{ row.id }}</dd>
+        {% if kind == 'fuels' %}
+        <dt>Вид топлива</dt><dd>{{ detail.fuel_type_id_label or '№ ' ~ detail.fuel_type_id }}</dd>
+        <dt>Основное топливо</dt><dd>{{ 'Да' if detail.is_primary else 'Нет' }}</dd>
+        {% else %}
+        <dt>Организация</dt><dd>{{ detail.organization_id_label or '№ ' ~ detail.organization_id }}</dd>
+        <dt>Дата</dt><dd>{{ (detail.conducted_at if kind == 'tests' else detail.flushed_at).strftime('%d.%m.%Y') }}</dd>
+        {% if kind == 'flushes' %}
+        <dt>Реагент</dt><dd>{{ detail.reagent_id_label or '№ ' ~ detail.reagent_id }}</dd>
+        {% endif %}
+        {% endif %}
+        {% else %}
+        <dt>Марка</dt><dd>{{ model.brand or '—' }}</dd>
+        <dt>Инвентарный номер</dt><dd>{{ row.inventory_number or '—' }}</dd>
+        <dt>Регистрационный номер</dt><dd>{{ row.registration_number or '—' }}</dd>
+        {% endif %}
+    </dl>
+    <form method="post" class="bar">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="version" value="{{ version }}">
+        {% if parent_version %}<input type="hidden" name="unit_version" value="{{ parent_version }}">{% endif %}
+        <button type="button" class="button cancel" autofocus>Отмена</button>
+        <button type="submit" class="button remove">{{ icon('trash', 17) }}Удалить</button>
+    </form>
+</div>

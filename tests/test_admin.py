@@ -1,9 +1,14 @@
+import re
 import unittest
 from io import BytesIO
+from unittest.mock import patch
+from zipfile import ZipFile
 
 import sqlalchemy as sa
+from werkzeug.http import parse_options_header
 
 from app import create_app, db
+from app.models import Document
 from app.routes.admin_labels import LABELS, TITLES
 
 
@@ -23,11 +28,46 @@ class AdminTest(unittest.TestCase):
         db.create_all()
         self.client = app.test_client()
         self.assertEqual(self.client.get("/admin/").status_code, 200)
-        with self.client.session_transaction() as session:
-            self.token = session["admin_token"]
+        form = self.client.get("/admin/meter_types/new").get_data(as_text=True)
+        self.token = re.search(r'name="csrf_token" value="([^"]+)"', form)[1]
 
     def post(self, url, **fields):
-        return self.client.post(url, data={"_token": self.token, **fields})
+        return self.client.post(url, data={"csrf_token": self.token, **fields})
+
+    def test_csrf_rejects_invalid_expired_and_other_session_tokens(self):
+        path = "/admin/meter_types/new"
+        data = {"name": "Проверка", "csrf_token": self.token}
+        app = self.client.application
+        other = app.test_client()
+        with app.app_context():
+            other.get(path)
+        response = other.post(path, data=data)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Действие не выполнено", response.get_data(as_text=True))
+        with patch.dict(app.config, WTF_CSRF_TIME_LIMIT=-1):
+            expired = self.client.post(path + "?fragment=1", data=data)
+        self.assertEqual(expired.status_code, 400)
+        self.assertIn("обновите страницу", expired.json["message"])
+        invalid = self.client.post(path + "?related=1", data={**data, "csrf_token": "invalid"})
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(self.client.get("/admin/meter_types/data").json["total"], 0)
+        self.assertEqual(self.client.post(path, data=data).status_code, 302)
+        for action in ("edit", "delete"):
+            url = f"/admin/meter_types/1/{action}?fragment=1"
+            self.assertEqual(self.client.post(url, data={"name": "Другое"}).status_code, 400)
+            self.assertIn(b'name="csrf_token"', self.client.get(url).data)
+        self.assertIn("Проверка", self.client.get("/admin/meter_types/data").json["html"])
+
+    def test_field_hints(self):
+        page = self.client.get("/admin/boiler_models/new").get_data(as_text=True)
+        self.assertIn('aria-describedby="hint-power"', page)
+        self.assertIn('id="hint-power"', page)
+        self.assertIn("До 3 знаков после запятой", page)
+        self.assertIn("Например, 12,75", page)
+        invalid = self.post("/admin/boiler_models/new?fragment=1", brand="Модель", power="1,2345")
+        self.assertIn(b'aria-describedby="error-power"', invalid.data)
+        self.assertIn(b'id="error-power"', invalid.data)
+        self.assertIn("искать по названию или коду", self.client.get("/admin/meters/new").get_data(as_text=True))
 
     def test_workspace_catalog(self):
         page = self.client.get("/").get_data(as_text=True)
@@ -61,6 +101,9 @@ class AdminTest(unittest.TestCase):
                 data = {}
                 for c in table.c:
                     self.assertIn(c.name, LABELS)
+                    if c.info.get("read_only"):
+                        self.assertNotIn(f'name="{c.name}"', html)
+                        continue
                     if c.identity:
                         continue
                     self.assertEqual(html.count(f'name="{c.name}"'), 1)
@@ -89,7 +132,22 @@ class AdminTest(unittest.TestCase):
                     self.assertEqual(self.client.get(path + "1/download").data, b"second")
                 if "name" in data:
                     self.assertIn("Изменено", self.client.get(path + "data").json["html"])
-        self.post("/admin/enterprises/1/delete")
+        for parent in db.metadata.tables.values():
+            children = [table for table in db.metadata.tables.values()
+                        if any(fk.column is parent.c.id for fk in table.foreign_keys)]
+            if not children:
+                continue
+            with self.subTest(deleting=parent.name):
+                result = self.post(f"/admin/{parent.name}/1/delete?fragment=1")
+                self.assertEqual(result.status_code, 422)
+                html = result.get_data(as_text=True)
+                for child in children:
+                    self.assertEqual(html.count(f'href="/admin/{child.name}/1/edit"'), 1)
+                if parent.name == "measurement_units":
+                    self.assertIn(LABELS["thermal_power_unit_id"], html)
+                    self.assertIn(LABELS["electrical_power_unit_id"], html)
+        blocked = self.post("/admin/enterprises/1/delete")
+        self.assertIn(b'href="/admin/boiler_houses/1/edit"', blocked.data)
         self.assertEqual(db.session.scalar(sa.select(db.metadata.tables["enterprises"].c.id)), 1)
         for table in reversed(db.metadata.sorted_tables):
             path = f"/admin/{table.name}/1/delete"
@@ -97,6 +155,46 @@ class AdminTest(unittest.TestCase):
             self.assertEqual(self.client.get(path + "?fragment=1").status_code, 200)
             self.assertEqual(self.post(path).status_code, 302)
             self.assertEqual(self.client.get(path).status_code, 404)
+
+    def test_document_upload_and_replacement(self):
+        path = "/admin/documents/"
+        name = "Отчёт № 2.pdf"
+        result = self.post(path + "new?related=1", content=(BytesIO(b"first"), name, "application/octet-stream"),
+                           filename="wrong.txt", mime_type="text/plain")
+        self.assertEqual(result.status_code, 201)
+        self.assertIn(name, result.json["label"])
+        self.assertIn(name, self.client.get(path + "data").json["html"])
+        self.assertEqual(self.client.get(path + "data?mode=options&q=отчет").json["total"], 1)
+        self.assertEqual(self.post(path + "1/edit", filename="wrong.txt", mime_type="text/plain").status_code, 302)
+        response = self.client.get(path + "1/download")
+        disposition, options = parse_options_header(response.headers["Content-Disposition"])
+        self.assertEqual((disposition, options["filename"]), ("attachment", name))
+        self.assertEqual((response.mimetype, response.data), ("application/pdf", b"first"))
+
+        replacement = (BytesIO(b"second"), "folder/scan.png", "image/png")
+        self.assertEqual(self.post(path + "1/edit", content=replacement).status_code, 302)
+        response = self.client.get(path + "1/download")
+        self.assertEqual(parse_options_header(response.headers["Content-Disposition"])[1]["filename"], "scan.png")
+        self.assertEqual((response.mimetype, response.data), ("image/png", b"second"))
+
+    def test_legacy_document_download(self):
+        word_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        word = BytesIO()
+        with ZipFile(word, "w") as archive:
+            archive.writestr("[Content_Types].xml", f'<Override ContentType="{word_type}.main+xml"/>')
+            archive.writestr("word/document.xml", "<document/>")
+        for key, (content, extension, mime) in enumerate((
+            (word.getvalue(), "docx", word_type),
+            (b"%PDF-1.7", "pdf", "application/pdf"),
+            (b"PK\x03\x04broken", "bin", "application/octet-stream"),
+            (b"unknown", "bin", "application/octet-stream"),
+        ), 1):
+            with self.subTest(extension=extension):
+                db.session.add(Document(id=key, content=content))
+                db.session.commit()
+                response = self.client.get(f"/admin/documents/{key}/download")
+                self.assertEqual(response.headers["Content-Disposition"], f"attachment; filename=document-{key}.{extension}")
+                self.assertEqual((response.mimetype, response.data), (mime, content))
 
     def test_fragment_crud(self):
         path = "/admin/meter_types/"
@@ -115,11 +213,34 @@ class AdminTest(unittest.TestCase):
         blocked = self.post(delete)
         self.assertEqual(blocked.status_code, 422)
         self.assertIn(b'role="alert"', blocked.data)
+        self.assertIn(b'href="/admin/meter_models/1/edit"', blocked.data)
+        self.assertIn(b'Model', blocked.data)
         self.assertEqual(self.post("/admin/meter_models/1/delete?fragment=1").status_code, 200)
         self.assertEqual(self.post(delete).json, {"message": "Запись удалена."})
         self.assertEqual(self.client.get(path + "data").json["total"], 0)
         with self.client.session_transaction() as session:
             self.assertNotIn("_flashes", session)
+
+    def test_paged_deletion_references(self):
+        self.post("/admin/meter_types/new", name="Тип 1")
+        self.post("/admin/meter_types/new", name="Тип 2")
+        models = db.metadata.tables["meter_models"]
+        db.session.execute(models.insert(), [
+            {"id": i, "brand": f"<Модель {i}>", "meter_type_id": 1 if i <= 52 else 2}
+            for i in range(1, 54)
+        ])
+        db.session.commit()
+        page = self.post("/admin/meter_types/1/delete?fragment=1").get_data(as_text=True)
+        self.assertEqual(page.count('data-reference="meter_models"'), 50)
+        self.assertIn("&lt;Модель 1&gt;", page)
+        path = re.search(r'data-more-references="([^"]+)"', page)[1]
+        more = self.client.get(path).get_data(as_text=True)
+        self.assertIn('href="/admin/meter_models/51/edit"', more)
+        self.assertIn('href="/admin/meter_models/52/edit"', more)
+        self.assertNotIn('href="/admin/meter_models/53/edit"', more)
+        self.assertNotIn('data-more-references', more)
+        self.assertEqual(self.client.get(path.replace("meter_models", "pumps")).status_code, 404)
+        self.assertEqual(self.client.get(path, environ_overrides={"REMOTE_ADDR": "192.0.2.1"}).status_code, 403)
 
     def test_related_records(self):
         page = self.client.get("/admin/meters/new")
@@ -153,6 +274,12 @@ class AdminTest(unittest.TestCase):
         self.assertIn('title="№ 1">Счётчик &lt;А&gt;</a>', result["html"])
 
     def test_boiler_unit_options(self):
+        self.post("/admin/agencies/new", id="1", number="1", name="Ведомство",
+                  use_short_name="0")
+        self.post("/admin/territories/new", id="1", name="Территория", number="1",
+                  city_code="1", district_code="1", secondary_city_code="1",
+                  secondary_district_code="1", is_regionally_subordinate="0",
+                  tracks_thermal_energy="0")
         self.post("/admin/enterprises/new", id="1", name="Тест", is_selected="1",
                   territory_id="1", agency_id="1")
         self.post("/admin/boiler_houses/new", enterprise_id="1", name="Озёрная")

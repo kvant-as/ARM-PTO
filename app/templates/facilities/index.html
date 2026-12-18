@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+{% from "ui.html" import search %}
+{% from "facilities/unit_cells.html" import edit_toggle %}
+{% block title %}Технологические объекты · АРМ ПТО{% endblock %}
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/facilities.css') }}">
+{% endblock %}
+{% block content %}
+<div class="bar">
+    <h1>Технологические объекты</h1>
+    <div class="house-actions" role="group" aria-label="Действия с объектом">
+        <button id="add-house" type="button" class="button" hidden>{{ icon('plus', 17) }}Добавить</button>
+        <button id="delete-house" type="button" class="button danger" aria-haspopup="dialog" hidden>{{ icon('trash', 17) }}Удалить</button>
+        <button id="undo-house-delete" type="button" class="button" hidden>Отменить удаление</button>
+        <button id="refresh-house" type="button" class="button" aria-haspopup="dialog">{{ icon('refresh', 17) }}Обновить</button>
+        <button id="save-house" type="button" class="button primary" aria-haspopup="dialog">{{ icon('save', 17) }}Сохранить</button>
+    </div>
+</div>
+<div class="facilities">
+    <aside class="surface" aria-labelledby="enterprises-title">
+        <div class="enterprise-filters">
+            <div class="enterprise-heading">
+                <h2 id="enterprises-title">Предприятия <span id="enterprise-count">{{ total }}</span></h2>
+                <button id="sort-enterprises" type="button" aria-controls="enterprise-tree"
+                        title="Сортировать предприятия от А до Я">
+                    {{ icon('sort', 19) }}<span></span>
+                </button>
+            </div>
+            <label class="enterprise-switch">
+                Все предприятия
+                <input type="checkbox" role="switch" id="show-all" autocomplete="off">
+            </label>
+            {{ search('Предприятия и котельные') }}
+        </div>
+        <div class="enterprise-list">
+            <div id="enterprise-tree" data-url="{{ url_for('facilities.enterprises') }}">
+                {% include "facilities/tree.html" %}
+            </div>
+            <p role="status" {% if total %}hidden{% endif %}>Нет предприятий с котельными</p>
+            <button type="button" class="button" id="load-more" {% if total <= enterprises|length %}hidden{% endif %}>
+                Показать ещё
+            </button>
+        </div>
+    </aside>
+    <section class="surface facility-content" aria-label="Сведения об объекте">
+        <p id="action-status" role="status" hidden></p>
+        <div class="facility-placeholder" id="choose-house">
+            <span class="badge color-0">{{ icon('factory', 30) }}</span>
+            <h2>Выберите объект</h2>
+            <p>Нажмите на предприятие или котельную, чтобы посмотреть сведения.</p>
+        </div>
+        <div id="house" hidden>
+            <div class="house-title" aria-live="polite">
+                <span class="mini color-0">{{ icon('factory', 24) }}</span>
+                <div><p></p><h2></h2></div>
+            </div>
+            {% set tabs = [
+                ('general', 'Общие сведения'),
+                ('units', 'Котлоагрегаты'),
+                ('equipment', 'Оборудование котельной'),
+                ('auxiliary', 'Котельно-вспомогательное и прочее оборудование'),
+                ('heat-network', 'Теплотрасса')
+            ] %}
+            <div class="house-tabs" role="tablist" aria-label="Разделы котельной">
+                {% for key, label in tabs %}
+                <button type="button" role="tab" id="tab-{{ key }}" aria-controls="panel-{{ key }}"
+                        aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}">
+                    {{ label }}
+                </button>
+                {% endfor %}
+            </div>
+            {% for key, label in tabs %}
+            <div class="facility-panel" role="tabpanel" id="panel-{{ key }}" aria-labelledby="tab-{{ key }}" tabindex="0" {% if not loop.first %}hidden{% endif %}>
+                {% if key == 'general' %}
+                <div id="general-status" class="empty" role="status">
+                    <p></p>
+                    <button class="button" type="button" hidden>Повторить</button>
+                </div>
+                <div id="general-info"></div>
+                {% elif key == 'units' %}
+                <div id="units-top">
+                    <div id="units-status" class="empty" role="status" hidden>
+                        Не удалось загрузить котлоагрегаты
+                        <button class="button" type="button">Повторить</button>
+                    </div>
+                    <div id="units-info"></div>
+                    <div class="units-toolbar">
+                        <span id="units-hint" role="status"></span>
+                        <div class="unit-tools">
+                            {{ edit_toggle('units-info', 'Редактировать котлоагрегаты') }}
+                            <button id="add-unit" type="button" class="button" disabled>{{ icon('plus', 17) }}Добавить котлоагрегат</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="units-divider" role="separator" aria-orientation="horizontal" tabindex="0"
+                     aria-controls="units-top units-bottom" aria-label="Высота таблицы котлоагрегатов"
+                     title="Перетащите для изменения высоты. Двойной щелчок вернёт исходную высоту."
+                     aria-valuemin="0" aria-valuemax="100" aria-valuenow="60"></div>
+                {% with section = key %}{% include "facilities/unit_details.html" %}{% endwith %}
+                {% elif key in ('equipment', 'heat-network') %}
+                <div id="{{ key }}-status" class="empty" role="status" hidden>
+                    Не удалось загрузить {{ 'оборудование котельной' if key == 'equipment' else 'участки теплотрассы' }}
+                    <button class="button" type="button">Повторить</button>
+                </div>
+                <div id="{{ key }}-info"></div>
+                {% with section = key %}{% include "facilities/unit_details.html" %}{% endwith %}
+                {% elif key == 'auxiliary' %}
+                <div id="auxiliary-status" class="empty" role="status" hidden>
+                    <p></p>
+                    <button class="button" type="button" hidden>Повторить</button>
+                </div>
+                <div id="auxiliary-info"></div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+<dialog id="blocked-house-dialog" class="house-dialog" closedby="any" aria-labelledby="blocked-title">
+    <form method="dialog">
+        <div class="dialog-heading">
+            <span class="mini danger">{{ icon('trash', 24) }}</span>
+            <div>
+                <h2 id="blocked-title">Не удалось удалить котельную</h2>
+                <p></p>
+            </div>
+            <button type="submit" class="dismiss" aria-label="Закрыть">{{ icon('close', 18) }}</button>
+        </div>
+        <div class="blocked-records"></div>
+        <div class="dialog-actions"><button type="submit" class="button cancel">Закрыть</button></div>
+    </form>
+</dialog>
+{% for action, symbol, heading, warning, label in [
+    ('duplicate', 'list', 'Найдены похожие записи', 'Сохраните изменения, только если это разные объекты.', 'Всё равно сохранить'),
+    ('save', 'save', 'Сохранить изменения?', 'Проверьте значения перед сохранением.', 'Сохранить'),
+    ('delete', 'trash', 'Отметить котельную на удаление?', 'Котельная будет удалена только после нажатия «Сохранить». Правки в её карточке будут сброшены.', 'Отметить на удаление'),
+    ('refresh', 'refresh', 'Обновить данные?', 'Несохранённые изменения будут потеряны.', 'Обновить'),
+    ('discard', 'edit', 'Сбросить изменения?', 'Правки в карточке котельной не сохранятся.', 'Сбросить'),
+    ('leave', 'arrow', 'Покинуть страницу?', 'Несохранённые изменения будут потеряны.', 'Уйти')
+] %}
+<dialog id="{{ action }}-house-dialog" class="house-dialog" closedby="any"
+        aria-labelledby="{{ action }}-title" aria-describedby="{{ action }}-warning {{ action }}-details">
+    <form method="dialog">
+        <div class="dialog-heading">
+            <span class="mini {{ 'danger' if action == 'delete' else 'color-0' }}">{{ icon(symbol, 24) }}</span>
+            <div>
+                <h2 id="{{ action }}-title">{{ heading }}</h2>
+                <p id="{{ action }}-warning">{{ warning }}</p>
+            </div>
+            <button type="submit" class="dismiss" aria-label="Закрыть">{{ icon('close', 18) }}</button>
+        </div>
+        <dl class="dialog-details" id="{{ action }}-details">
+            <div><dt>Котельная</dt><dd id="{{ action }}-name"></dd></div>
+            <div><dt>Код</dt><dd id="{{ action }}-code"></dd></div>
+            <div><dt>Предприятие</dt><dd id="{{ action }}-enterprise"></dd></div>
+        </dl>
+        {% if action == 'duplicate' %}
+        <div id="duplicate-comparison" tabindex="0"></div>
+        {% elif action == 'save' %}
+        <div id="save-preview" tabindex="0">
+            <table aria-label="Изменения перед сохранением" data-labels='{{ house_fields|tojson }}'>
+                <thead><tr><th scope="col">Поле</th><th scope="col">Было</th><th scope="col">Станет</th></tr></thead>
+            </table>
+        </div>
+        {% endif %}
+        <div class="dialog-actions">
+            <button type="submit" class="button cancel" autofocus>{{ 'Остаться' if action == 'leave' else 'Вернуться к редактированию' if action == 'duplicate' else 'Отмена' }}</button>
+            <button type="button" class="button {{ 'remove' if action == 'delete' else 'primary' }}">{{ icon(symbol, 17) }}{{ label }}</button>
+        </div>
+    </form>
+</dialog>
+{% endfor %}
+{% endblock %}
+{% block scripts %}
+{% include 'admin/choices.html' %}
+<script src="{{ url_for('static', filename='js/choices.js') }}"></script>
+<script src="{{ url_for('static', filename='js/related.js') }}"></script>
+<script src="{{ url_for('static', filename='js/facilities.js') }}"></script>
+<script src="{{ url_for('static', filename='js/facility-units.js') }}"></script>
+<script src="{{ url_for('static', filename='js/facility-drafts.js') }}"></script>
+{% endblock %}

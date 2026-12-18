@@ -1,0 +1,11 @@
+{% from "ui.html" import icon %}
+{% for id, text in group.records %}
+<a href="{{ url_for('admin.edit', name=group.name, key=id) }}" target="_blank" rel="noopener"
+   data-reference="{{ group.name }}" data-key="{{ id }}">
+    <strong>№ {{ id }}</strong><span>{{ text }}</span>{{ icon('arrow', 16) }}
+</a>
+{% endfor %}
+{% if group.remaining %}
+<button type="button" class="button" data-more-references="{{ url_for('admin.references', name=parent, key=key,
+        child=group.name, after=group.records[-1][0]) }}">Показать ещё · Осталось {{ group.remaining }}</button>
+{% endif %}

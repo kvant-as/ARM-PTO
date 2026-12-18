@@ -22,7 +22,7 @@ function setChoice(field, code, label) {
     const input = field.querySelector("input[type=hidden]");
     const button = field.querySelector(".choice-trigger");
     input.value = code;
-    button.querySelector("span").textContent = label || "Не выбрано";
+    button.querySelector("span").textContent = label || "Выберите из списка";
     button.removeAttribute("aria-invalid");
     button.removeAttribute("aria-describedby");
     field.parentElement.querySelector("small.error")?.remove();
@@ -38,7 +38,7 @@ document.addEventListener("submit", event => {
     const error = control.querySelector("small.error") || document.createElement("small");
     error.className = "error";
     error.id = "error-" + missing.id;
-    error.textContent = "Выберите запись из списка.";
+    error.textContent = "Выберите запись из списка или добавьте новую.";
     control.append(error);
     missing.setAttribute("aria-invalid", "true");
     missing.setAttribute("aria-describedby", error.id);
@@ -46,11 +46,13 @@ document.addEventListener("submit", event => {
 }, true);
 
 function positionChoices(panel, button) {
-    const rect = button.getBoundingClientRect();
+    const bounds = button.getBoundingClientRect();
+    const rect = new DOMRect(bounds.x / uiScale, bounds.y / uiScale,
+        bounds.width / uiScale, bounds.height / uiScale);
     const viewport = window.visualViewport;
-    const top = (viewport?.offsetTop || 0) + 8;
-    const bottom = top + (viewport?.height || innerHeight) - 16;
-    const right = document.documentElement.clientWidth - 8;
+    const top = (viewport?.offsetTop || 0) / uiScale + 8;
+    const bottom = top + (viewport?.height || innerHeight) / uiScale - 16;
+    const right = document.documentElement.clientWidth / uiScale - 8;
     const width = Math.min(Math.max(rect.width, 320), right - 8);
     const above = rect.top - top - 6;
     const below = bottom - rect.bottom - 6;
@@ -119,11 +121,10 @@ function openChoices(field) {
         if (query) url.searchParams.set("q", query);
         const {signal} = request;
         try {
-            const response = await fetch(url, {signal});
-            if (!response.ok) throw new Error();
-            const data = await response.json();
+            const data = await fetchWithSkeleton(url, {target: list, layout: "choices", signal, format: "json"});
             if (signal.aborted) return;
             page = data.page;
+            if (page === 1 && catalogDrafts) data.options.unshift(...catalogDrafts.options(field, query));
             const options = data.options.map(([code, label], index) => {
                 const option = document.createElement("div");
                 option.id = "choice-" + index;
@@ -194,6 +195,7 @@ function openChoices(field) {
         if (event.isComposing) return;
         if (!["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
         event.preventDefault();
+        if (list.hasAttribute("aria-busy")) return;
         if (event.key === "Enter") {
             if (active) choose(active);
         } else if (event.key === "ArrowDown") {

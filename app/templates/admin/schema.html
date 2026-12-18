@@ -73,7 +73,8 @@
     {% for source, field, target, ref in links if key in (source, target) %}
     {% set other = target if source == key else source %}
     <button class="relation" data-other="{{ other }}">
-        {{ titles[other] }} <code>{{ source }}.{{ field }} → {{ target }}.{{ ref }}</code>
+        {{ titles[other] }}{% if target == 'measurement_units' %} · {{ labels[field] }}{% endif %}
+        <code>{{ source }}.{{ field }} → {{ target }}.{{ ref }}</code>
     </button>
     {% else %}<p>Нет внешних ключей и ссылок из других таблиц.</p>{% endfor %}
     <h3>Поля · {{ table.columns|length }}</h3>

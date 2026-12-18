@@ -22,6 +22,65 @@ const preferences = {
     }
 };
 
+function makeSkeleton(layout) {
+    const block = document.createElement("div");
+    block.className = "skeleton skeleton-" + layout;
+    block.setAttribute("aria-hidden", "true");
+    const line = "<i></i>";
+    const row = cells => "<div>" + line.repeat(cells) + "</div>";
+    const fields = '<div class="skeleton-fields">' + row(2).repeat(6) + "</div>";
+    const heading = '<div class="skeleton-heading">' + line.repeat(2) + "</div>";
+    switch (layout) {
+        case "table":
+            block.innerHTML = row(5).repeat(18);
+            break;
+        case "tree":
+        case "more":
+            block.innerHTML = row(3).repeat(layout === "more" ? 3 : 16);
+            break;
+        case "choices":
+            block.innerHTML = line.repeat(6);
+            break;
+        case "enterprise":
+        case "house":
+            block.innerHTML = '<div class="info-block">' + heading +
+                '<div class="skeleton-values">' + row(2).repeat(5) + "</div></div>";
+            if (layout === "house") {
+                block.insertAdjacentHTML("beforeend", '<div class="info-block">' + heading + fields + "</div>");
+            }
+            break;
+        case "editor":
+            block.innerHTML = heading + fields + '<div class="skeleton-actions">' + line.repeat(2) + "</div>";
+            break;
+    }
+    return block;
+}
+
+// Keep fast responses flicker-free. An abort must clean up before the next request starts.
+async function fetchWithSkeleton(url, {target, layout, signal, format = "text"}) {
+    signal?.throwIfAborted();
+    target.setAttribute("aria-busy", "true");
+    let skeleton;
+    const timer = setTimeout(() => {
+        skeleton = makeSkeleton(layout);
+        target.append(skeleton);
+    }, 120);
+    function finish() {
+        clearTimeout(timer);
+        skeleton?.remove();
+        target.removeAttribute("aria-busy");
+        signal?.removeEventListener("abort", finish);
+    }
+    signal?.addEventListener("abort", finish);
+    try {
+        const response = await fetch(url, {signal});
+        if (!response.ok) throw new Error();
+        return format === "json" ? await response.json() : await response.text();
+    } finally {
+        if (!signal?.aborted) finish();
+    }
+}
+
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 const modes = document.querySelectorAll("[data-mode]");
 function reflectTheme() {
@@ -42,6 +101,8 @@ if (openedTable) {
     preferences.save("pto.recent", JSON.stringify([openedTable, ...recent].slice(0, 10)));
 }
 
+// DOM rectangles and pointer coordinates are in viewport pixels, unlike CSS positions.
+const uiScale = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
 const pointerEffects = matchMedia("(hover: hover) and (prefers-reduced-motion: no-preference)");
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -75,7 +136,7 @@ function installNavigationGlass(group) {
             const next = lens.getBoundingClientRect();
             const dx = previous.left - next.left + (previous.width - next.width) / 2;
             movement = lens.animate([
-                {transform: `translateX(${dx}px) scaleX(${previous.width / width})`},
+                {transform: `translateX(${dx / uiScale}px) scaleX(${previous.width / next.width})`},
                 {transform: "translateX(0) scaleX(1)"}
             ], {duration: 390, easing: "cubic-bezier(.22, .88, .3, 1.12)"});
         }
@@ -111,8 +172,8 @@ document.addEventListener("pointermove", event => {
         for (const surface of [target, indicator]) {
             if (!surface) continue;
             const rect = surface.getBoundingClientRect();
-            surface.style.setProperty("--x", event.clientX - rect.left + "px");
-            surface.style.setProperty("--y", event.clientY - rect.top + "px");
+            surface.style.setProperty("--x", (event.clientX - rect.left) / uiScale + "px");
+            surface.style.setProperty("--y", (event.clientY - rect.top) / uiScale + "px");
         }
     });
 });
@@ -180,3 +241,8 @@ function installLenses() {
     document.querySelectorAll(".lens").forEach(element => observer.observe(element));
 }
 installLenses();
+
+// Paint the themed controls once before allowing transitions from their initial colors.
+requestAnimationFrame(() => {
+    requestAnimationFrame(() => document.documentElement.classList.add("transitions-ready"));
+});

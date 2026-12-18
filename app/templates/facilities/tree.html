@@ -1,0 +1,25 @@
+{% from "ui.html" import icon %}
+{% macro tree_label(row, fallback) -%}
+    {{ row.name|trim or fallback }}{% if not row.name|trim or row.same_name > 1 %} · № {{ row.id }}{% endif %}
+{%- endmacro %}
+{% for enterprise in enterprises %}
+<details data-enterprise="{{ enterprise.id }}"{% if enterprise.id in expanded %} open{% endif %}>
+    <summary data-general="{{ url_for('facilities.enterprise_general', enterprise_id=enterprise.id) }}">
+        {{ icon('chevron', 16) }}
+        <span>{{ tree_label(enterprise, 'Предприятие') }}</span>
+        <small title="{{ 'Найдено котельных' if not enterprise.matched else 'Количество котельных' }}">{{ houses[enterprise.id]|length }}</small>
+    </summary>
+    <div class="boiler-houses">
+        {% for house in houses[enterprise.id] %}
+        <button type="button" data-house="{{ house.id }}" data-general="{{ url_for('facilities.general', house_id=house.id) }}"
+                data-units="{{ url_for('facilities.units', house_id=house.id) }}"
+                data-heat-network="{{ url_for('facilities.heat_network', house_id=house.id) }}"
+                data-equipment="{{ url_for('facilities.equipment', house_id=house.id) }}">
+            {{ icon('factory', 17) }}<span>{{ tree_label(house, 'Котельная') }}</span>
+        </button>
+        {% else %}
+        <p>Нет связанных котельных</p>
+        {% endfor %}
+    </div>
+</details>
+{% endfor %}

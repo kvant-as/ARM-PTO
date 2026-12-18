@@ -1,5 +1,4 @@
 import re
-import secrets
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
@@ -8,12 +7,15 @@ from urllib.parse import urlsplit
 import sqlalchemy as sa
 from flask import (
     Blueprint, abort, flash, redirect, render_template, request, send_file,
-    session, url_for,
+    url_for,
 )
 from sqlalchemy.exc import DataError, IntegrityError
 
+from app.document_files import BINARY, document_values, legacy_format
 from app.extensions import db
-from app.routes.admin_labels import LABELS, TABLES, TITLES, form_sections
+from app.routes.admin_labels import LABELS, TABLES, TITLES, field_placeholder, form_sections
+from app.routes.duplicates import catalog_conflict, confirmation_required, object_matches
+from app.routes.references import deletion_references, more_references
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 LOCAL = {"127.0.0.1", "::1"}
@@ -27,12 +29,6 @@ def is_local_request():
 def protect_admin():
     if not is_local_request():
         abort(403, "Администрирование доступно только на локальном компьютере.")
-    if request.method == "POST":
-        token = session.get("admin_token")
-        if not token or not secrets.compare_digest(token.encode(), request.form.get("_token", "").encode()):
-            abort(400, "Обновите страницу и повторите действие.")
-    elif "admin_token" not in session:
-        session["admin_token"] = secrets.token_urlsafe()
 
 
 @admin_bp.after_request
@@ -112,7 +108,7 @@ def records_query(table, sort, direction):
             stmt = stmt.add_columns(label.label(column.name + "_label"))
             continue
         names = [sa.func.nullif(sa.func.trim(target.c[key]), "")
-                 for key in ("name", "brand", "inventory_number", "registration_number")
+                 for key in ("name", "brand", "filename", "inventory_number", "registration_number")
                  if key in target.c]
         if not names:
             continue
@@ -132,7 +128,7 @@ def option_query(target):
     if target.name == "boiler_units":
         source, labels = boiler_unit_details(target)
         return sa.select(target.c.id, *labels).select_from(source).order_by(*labels, target.c.id)
-    labels = [target.c[k] for k in ("name", "brand", "power", "inventory_number",
+    labels = [target.c[k] for k in ("name", "brand", "filename", "power", "inventory_number",
                                     "registration_number") if k in target.c]
     return sa.select(target.c.id, *labels).order_by(*labels, target.c.id)
 
@@ -145,6 +141,17 @@ def record_options(rows):
 def selected_option(target, key):
     stmt = option_query(target).where(target.c.id == key)
     return record_options(db.session.execute(stmt))
+
+
+def normalized_text(text):
+    if db.engine.dialect.name == "sqlite":
+        # SQLite's built-in lower() only handles ASCII.
+        connection = db.session.connection().connection.driver_connection
+        connection.create_function("unicode_lower", 1, str.lower)
+        text = sa.func.unicode_lower(text)
+    else:
+        text = sa.func.lower(text)
+    return sa.func.replace(text, "ё", "е")
 
 
 def search_options(stmt, query, *, by_word=False):
@@ -160,24 +167,21 @@ def search_options(stmt, query, *, by_word=False):
     text = code
     for column in list(stmt.selected_columns)[1:]:
         text = text + " " + sa.func.coalesce(sa.cast(column, sa.String), "")
-    if db.engine.dialect.name == "sqlite":
-        # SQLite's built-in lower() only handles ASCII.
-        connection = db.session.connection().connection.driver_connection
-        connection.create_function("unicode_lower", 1, str.lower)
-        text = sa.func.unicode_lower(text)
-    else:
-        text = sa.func.lower(text)
-    text = sa.func.replace(text, "ё", "е")
+    text = normalized_text(text)
     terms = phrase.split() if by_word else [phrase]
     return stmt.where(*(text.contains(term, autoescape=True) for term in terms))
 
 
-def parse_value(column):
-    raw = request.form.get(column.name, "").strip()
+def parse_value(column, values=None):
+    raw = (request.form if values is None else values).get(column.name, "").strip()
     if not raw:
         if column.nullable:
             return None
-        raise ValueError("обязательное поле")
+        if column.foreign_keys:
+            raise ValueError("выберите запись из списка или добавьте новую")
+        if isinstance(column.type, sa.Boolean):
+            raise ValueError("выберите «Да» или «Нет»")
+        raise ValueError("заполните это поле")
     kind = column.type
     if isinstance(kind, sa.Boolean):
         if raw not in ("0", "1"):
@@ -186,7 +190,7 @@ def parse_value(column):
     if isinstance(kind, sa.Integer):
         limit = 2**63 if isinstance(kind, sa.BigInteger) else 2**31
         if not re.fullmatch(r"-?[0-9]{1,19}", raw):
-            raise ValueError("введите целое число")
+            raise ValueError("введите целое число без пробелов и запятых")
         if not -limit <= int(raw) < limit:
             raise ValueError("число вне допустимого диапазона")
         return int(raw)
@@ -194,10 +198,10 @@ def parse_value(column):
         try:
             number = Decimal(raw.replace(",", "."))
         except InvalidOperation:
-            raise ValueError("введите число") from None
+            raise ValueError("введите число, например 12,5") from None
         if (not number.is_finite() or number.adjusted() >= kind.precision - kind.scale
                 or number.as_tuple().exponent < -kind.scale):
-            raise ValueError(f"допустимо до {kind.precision - kind.scale} цифр до запятой и {kind.scale} после")
+            raise ValueError(f"максимум цифр до запятой — {kind.precision - kind.scale}, после — {kind.scale}")
         return number
     if isinstance(kind, sa.DateTime):
         try:
@@ -226,7 +230,8 @@ def display(value):
 
 @admin_bp.context_processor
 def context():
-    return dict(titles=TITLES, labels=LABELS, field_type=field_type, display=display)
+    return dict(titles=TITLES, labels=LABELS, field_type=field_type, display=display,
+                field_placeholder=field_placeholder, column_count=lambda name: len(table_for(name).c))
 
 
 @admin_bp.get("/")
@@ -292,20 +297,28 @@ def data(name):
 def edit(name, key=None):
     table = table_for(name)
     related = key is None and request.args.get("related") == "1"
+    if related and request.args.get("draft") == "1" and request.method == "POST":
+        abort(400, "Черновик можно сохранить только вместе с технологическим объектом.")
     fragment = request.args.get("fragment") == "1"
     if key is not None and request.method == "GET" and not fragment:
         get_row(table, key, only_id=True)
         return render_template("admin/detail.html", name=name)
     row = get_row(table, key) if key is not None else {}
-    columns = [c for c in table.c if not c.primary_key or (not row and c.autoincrement is False)]
+    columns = [c for c in table.c if not c.info.get("read_only")
+               and (not c.primary_key or (not row and c.autoincrement is False))]
     errors = {}
+    matches = []
+    confirmation = None
     if request.method == "POST":
         values = {}
         for c in columns:
             if isinstance(c.type, sa.LargeBinary):
                 upload = request.files.get(c.name)
                 if upload:
-                    values[c.name] = upload.read()
+                    try:
+                        values.update(document_values(upload))
+                    except ValueError as exc:
+                        errors[c.name] = str(exc)
                 elif not row:
                     errors[c.name] = "выберите файл"
                 continue
@@ -314,6 +327,12 @@ def edit(name, key=None):
             except ValueError as exc:
                 errors[c.name] = str(exc)
         if not errors:
+            conflict = catalog_conflict(table, row, values)
+            if conflict:
+                errors["form"] = conflict
+            matches = object_matches(table, [{**row, **values, "id": row.get("id")}])
+            confirmation = confirmation_required(matches)
+        if not errors and not confirmation:
             try:
                 if values:
                     statement = table.update().where(table.c.id == row["id"]) if row else table.insert()
@@ -331,7 +350,8 @@ def edit(name, key=None):
                 return redirect(url_for("admin.records", name=name))
             except (IntegrityError, DataError):
                 db.session.rollback()
-                errors["form"] = "Проверьте уникальность кода, связанные записи и значения полей."
+                errors["form"] = (catalog_conflict(table, row, values) or
+                                  "Проверьте уникальность кода, связанные записи и значения полей.")
     choices = {}
     for c in columns:
         if isinstance(c.type, sa.Boolean):
@@ -341,8 +361,16 @@ def edit(name, key=None):
             value = values.get(c.name) if request.method == "POST" else row.get(c.name)
             choices[c.name] = selected_option(target, value) if value is not None else []
     return render_template("admin/edit.html", name=name, columns=columns, row=row, related=related,
-                           sections=form_sections(name, columns),
-                           fragment=fragment, choices=choices, errors=errors), 422 if errors else 200
+                           sections=form_sections(name, columns), has_relations=any(c.foreign_keys for c in columns),
+                           fragment=fragment, choices=choices, errors=errors, matches=matches,
+                           confirmation=confirmation), 422 if errors or confirmation else 200
+
+
+@admin_bp.get("/<name>/<key>/references/<child>/<int(signed=True):after>")
+def references(name, key, child, after):
+    parent = table_for(name)
+    row = get_row(parent, key, only_id=True)
+    return more_references(parent, row.id, table_for(child), after)
 
 
 @admin_bp.route("/<name>/<key>/delete", methods=["GET", "POST"])
@@ -365,11 +393,10 @@ def delete(name, key):
         except IntegrityError:
             db.session.rollback()
             error = "Удаление невозможно. Сначала измените связанные записи."
-            if fragment:
-                return render_template("admin/delete.html", name=name, row=row, error=error), 422
-            flash(error, "error")
+            return render_template("admin/delete.html", name=name, row=row, error=error, fragment=fragment,
+                                   references=deletion_references(table, row["id"])), 422
         return redirect(url_for("admin.records", name=name))
-    return render_template("admin/delete.html", name=name, row=row)
+    return render_template("admin/delete.html", name=name, row=row, fragment=fragment)
 
 
 @admin_bp.get("/documents/<int(signed=True):key>/download")
@@ -377,8 +404,12 @@ def download(key):
     table = table_for("documents")
     if not -(2**31) <= key < 2**31:
         abort(404)
-    content = db.session.scalar(sa.select(table.c.content).where(table.c.id == key))
-    if content is None:
+    document = db.session.execute(sa.select(table).where(table.c.id == key)).first()
+    if document is None:
         abort(404)
-    return send_file(BytesIO(content), mimetype="application/octet-stream",
-                     as_attachment=True, download_name=f"document-{key}.bin")
+    filename, mime = document.filename, document.mime_type
+    if not filename:
+        extension, mime = legacy_format(document.content)
+        filename = f"document-{key}.{extension}"
+    return send_file(BytesIO(document.content), mimetype=mime or BINARY,
+                     as_attachment=True, download_name=filename)

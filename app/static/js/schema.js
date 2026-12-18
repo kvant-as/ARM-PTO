@@ -10,10 +10,11 @@
 
     // Each column shares a vertical axis. Leave gaps for the fan of links around boiler houses.
     const layout = [
-        ['enterprises', 'installation_locations', 'combustion_controller_models',
+        ['agencies', 'territories', 'installation_locations', 'combustion_controller_models',
          'deaerator_models', 'economizer_models', 'fuel_oil_heater_models',
          'water_heater_models', 'water_treatment_system_models'],
-        [null, null, null, 'boiler_houses', null, null, 'boiler_models', 'boiler_types'],
+        [null, 'enterprises', null, 'boiler_houses', null, 'boiler_models',
+         'measurement_units', 'boiler_types', 'burner_models'],
         ['heat_network_segments', null, 'pumps', null, 'meters', null, 'boiler_units',
          null, 'energy_types'],
         ['installation_types', 'insulation_types', 'pump_models', 'pump_types',
@@ -34,16 +35,40 @@
         node.style.gridRow = y + 1;
     }
 
+    // Order connections along each side so parallel keys have distinct arrowheads.
+    const sides = new Map();
+    for (const edge of edges) {
+        const {from, to} = edge.dataset;
+        for (const [key, other] of [[from, to], [to, from]]) {
+            const [x, y] = positions.get(key);
+            const [ox, oy] = positions.get(other);
+            const side = x === ox ? (oy < y ? 'top' : 'bottom') : (ox < x ? 'left' : 'right');
+            const id = key + ':' + side;
+            if (!sides.has(id)) sides.set(id, []);
+            sides.get(id).push({edge, key, order: x === ox ? ox : oy});
+        }
+    }
+    const offsets = new Map(edges.map(edge => [edge, {}]));
+    for (const group of sides.values()) {
+        group.sort((a, b) => a.order - b.order);
+        const step = Math.min(14, 40 / Math.max(1, group.length - 1));
+        group.forEach(({edge, key}, index) => {
+            offsets.get(edge)[key] = (index - (group.length - 1) / 2) * step;
+        });
+    }
+
     function connect() {
         for (const edge of edges) {
             const a = document.getElementById(edge.dataset.from);
             const b = document.getElementById(edge.dataset.to);
             const dx = Math.sign(b.offsetLeft - a.offsetLeft);
             const dy = dx ? 0 : Math.sign(b.offsetTop - a.offsetTop);
-            const x = a.offsetLeft + a.offsetWidth * (1 + dx) / 2;
-            const y = a.offsetTop + a.offsetHeight * (1 + dy) / 2;
-            const endX = b.offsetLeft + b.offsetWidth * (1 - dx) / 2;
-            const endY = b.offsetTop + b.offsetHeight * (1 - dy) / 2;
+            const start = offsets.get(edge)[a.id];
+            const end = offsets.get(edge)[b.id];
+            const x = a.offsetLeft + a.offsetWidth * (1 + dx) / 2 + (dx ? 0 : start);
+            const y = a.offsetTop + a.offsetHeight * (1 + dy) / 2 + (dx ? start : 0);
+            const endX = b.offsetLeft + b.offsetWidth * (1 - dx) / 2 + (dx ? 0 : end);
+            const endY = b.offsetTop + b.offsetHeight * (1 - dy) / 2 + (dx ? end : 0);
             const mid = (x + endX) / 2;
             edge.setAttribute('d', `M${x},${y} C${mid},${y} ${mid},${endY} ${endX},${endY}`);
         }

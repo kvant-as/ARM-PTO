@@ -1,5 +1,9 @@
 /* Shared tokens. The system appearance applies until the user picks a theme. */
 :root {
+    /* Container queries see the scaled page width. Viewport units still use the window. */
+    --ui-scale: .8;
+    zoom: var(--ui-scale);
+    container: page / inline-size;
     color-scheme: light dark;
     --canvas: light-dark(#edf3fa, #0d1420);
     --ink: light-dark(#141e32, #f1f5ff);
@@ -24,19 +28,21 @@
     --round: 24px;
     --pill: 999px;
     --gap: 18px;
-    --pad: clamp(18px, 2vw, 30px);
+    --pad: clamp(18px, 2vw / var(--ui-scale), 30px);
     --spring: 380ms cubic-bezier(.18, .89, .32, 1.26);
     --width: min(89%, 1180px);
-    --head: 112px;
 }
 :root[data-theme=light] { color-scheme: light }
 :root[data-theme=dark] { color-scheme: dark }
 * { box-sizing: border-box; scrollbar-width: none }
 *::-webkit-scrollbar { display: none }
 [hidden] { display: none !important }
-html { background: var(--canvas); scroll-padding-top: var(--head) }
+html { background: var(--canvas); scroll-padding-top: 112px }
+@media (max-width: calc(805px * .8)) {
+    html { scroll-padding-top: 130px }
+}
 body {
-    min-height: 100svh;
+    min-height: calc(100svh / var(--ui-scale));
     margin: 0;
     display: flex;
     flex-direction: column;
@@ -49,7 +55,7 @@ body::before {
     position: fixed;
     inset: 0 0 auto;
     z-index: -1;
-    height: clamp(650px, 78vh, 840px);
+    height: clamp(650px, 78vh / var(--ui-scale), 840px);
     background:
         linear-gradient(transparent 46%, var(--canvas) 99%),
         linear-gradient(light-dark(#eff6ff15, #02133196), light-dark(#f4faff18, #051528a6)),
@@ -66,10 +72,10 @@ a { color: var(--accent); text-decoration: none }
 a:hover { text-decoration: underline; text-underline-offset: 3px }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px }
 h1, h2, p { margin: 0 }
-h1 { font-size: clamp(28px, 3.2vw, 43px); font-weight: 650; letter-spacing: -.042em; line-height: 1.15 }
+h1 { font-size: clamp(28px, 3.2cqw, 43px); font-weight: 650; letter-spacing: -.042em; line-height: 1.15 }
 h2 { font-size: 19px; line-height: 1.25; letter-spacing: -.025em; font-weight: 620 }
 main, .shell, footer { width: var(--width); margin-inline: auto }
-main { flex: 1; padding-block: clamp(38px, 5.7vh, 66px) 0; min-width: 0 }
+main { flex: 1; padding-block: clamp(38px, 5.7vh / var(--ui-scale), 66px) 0; min-width: 0 }
 footer { padding: 32px 0; font-size: 13px; color: var(--muted); text-align: center }
 .symbols, .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 .icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; flex-shrink: 0; vertical-align: middle }
@@ -137,9 +143,12 @@ nav a, .segmented button, .button, .filter-chip {
     border-radius: var(--pill);
     font-weight: 550;
     justify-content: center;
+}
+.transitions-ready :is(nav a, .segmented button, .button, .filter-chip) {
     transition: transform var(--spring), background-color .22s, color .22s, box-shadow .22s;
 }
-nav a { padding: 11px 20px; color: inherit; letter-spacing: -.015em }
+nav a { padding: 11px 16px; color: inherit; letter-spacing: -.015em; white-space: nowrap }
+.nav-short { display: none }
 nav a[aria-current], .segmented [aria-pressed=true] {
     color: var(--accent);
     background: var(--selected);
@@ -206,7 +215,7 @@ nav a[aria-current], .segmented [aria-pressed=true] {
 .sections, .groups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap) }
 .section-card {
     --glass: light-dark(#f4f9ff9e, #112036b5);
-    padding: clamp(18px, 1.65vw, 25px);
+    padding: clamp(18px, 1.65cqw, 25px);
     border-radius: var(--round);
     text-align: left;
     display: flex;
@@ -214,7 +223,7 @@ nav a[aria-current], .segmented [aria-pressed=true] {
     align-items: start;
     transition: transform var(--spring), box-shadow .3s, background-color .3s;
 }
-.section-card strong { display: block; margin-top: 20px; font-weight: 630; font-size: clamp(16px, 1.34vw, 20px); letter-spacing: -.025em; line-height: 1.25 }
+.section-card strong { display: block; margin-top: 20px; font-weight: 630; font-size: clamp(16px, 1.34cqw, 20px); letter-spacing: -.025em; line-height: 1.25 }
 .caption { color: light-dark(#45566c, #c0cfe4); font-size: 14px; margin-top: 5px }
 .jump {
     position: absolute;
@@ -299,7 +308,7 @@ th { background: light-dark(#f2f5fa, #202c3e); font-weight: 550; color: var(--mu
 }
 .table-link:last-child { padding-bottom: 0 }
 .table-link .icon { color: var(--subtle) }
-.about { margin: 4vh auto; width: min(100%, 520px); text-align: center; padding: 48px var(--pad) }
+.about { margin: calc(4vh / var(--ui-scale)) auto; width: min(100%, 520px); text-align: center; padding: 48px var(--pad) }
 .about h1 { margin: 12px 0 6px; font-size: 32px }
 .about p { color: var(--muted) }
 .about h2 { margin: 32px 0 18px; font-size: 16px }
@@ -309,7 +318,7 @@ th { background: light-dark(#f2f5fa, #202c3e); font-weight: 550; color: var(--mu
 .crumb a { color: inherit; overflow-wrap: anywhere }
 .crumb a .icon { display: none }
 .bar { justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 24px }
-.bar h1 { font-size: clamp(26px, 2.8vw, 36px); max-width: 100%; overflow-wrap: anywhere }
+.bar h1 { font-size: clamp(26px, 2.8cqw, 36px); max-width: 100%; overflow-wrap: anywhere }
 .button {
     padding: 10px 18px;
     background-color: var(--control);
@@ -359,13 +368,13 @@ input::file-selector-button { background: var(--control); color: inherit; border
 .steps button { padding: 0; width: 40px }
 .prev .icon { transform: rotate(180deg) }
 .position { white-space: nowrap; font-variant-numeric: tabular-nums }
-@media (min-width: 1280px) {
-    main:has(#records th:nth-child(8)) { width: min(94%, 1680px) }
+@container page (min-width: 1280px) {
+    main:has(#records[data-wide]) { width: min(94%, 1680px) }
 }
+.scroll, .skeleton-table { max-height: max(45vh / var(--ui-scale), 100dvh / var(--ui-scale) - 400px) }
 .scroll {
     --thumb: color-mix(in srgb, var(--accent) 48%, var(--control));
     overflow: auto;
-    max-height: max(45vh, calc(100dvh - 400px));
     border-radius: inherit;
     scroll-padding-inline: 90px 230px;
     scrollbar-width: thin;
@@ -405,7 +414,7 @@ input::file-selector-button { background: var(--control); color: inherit; border
 .scroll td { max-width: 340px; min-width: 120px; font-size: 14px }
 .scroll :is(td, th):first-child { min-width: 80px; width: 1%; white-space: nowrap }
 .scroll :where(td:first-child) { background-color: var(--panel) }
-@media (min-width: 700px) {
+@container page (min-width: 700px) {
     .scroll :is(td, th):first-child { position: sticky; left: 0; box-shadow: 1px 0 var(--line) }
     .scroll th:first-child { z-index: 2 }
 }
@@ -421,7 +430,7 @@ input::file-selector-button { background: var(--control); color: inherit; border
     .actions a { width: 32px; justify-content: center }
     .actions a + a { margin-left: 4px }
 }
-.results[inert] { opacity: .7 }
+.results { position: relative }
 
 /* Editors and nested dialogs */
 main:has(.editor, :where(#detail)) { max-width: 1080px }
@@ -436,9 +445,26 @@ main:has(.single), dialog:has(.single) { max-width: 560px }
 .editor-head { display: flex; align-items: center; gap: 14px }
 .editor-head :is(.badge, .mini) { flex: none; width: 48px; height: 48px; border-radius: 15px }
 .editor-head .danger { background: color-mix(in srgb, var(--danger) 11%, transparent) }
-.editor h1, .editor h2 { font-size: clamp(21px, 2vw, 26px); line-height: 1.2; letter-spacing: -.03em }
+.editor h1, .editor h2 { font-size: clamp(21px, 2cqw, 26px); line-height: 1.2; letter-spacing: -.03em }
 .editor-head p { font-size: 14px; color: var(--muted); margin-top: 3px }
 .editor-note { color: var(--muted); font-size: 14px; margin-top: var(--gap) }
+.duplicate-review { margin-top: var(--gap) }
+.duplicate-review p { font-weight: 600; margin-bottom: 12px }
+.duplicate-match { overflow-wrap: anywhere }
+.duplicate-match h3 {
+    margin: 0;
+    padding: 12px;
+    background: var(--hover);
+    color: var(--accent);
+    font-size: 15px;
+}
+.duplicate-match table { table-layout: fixed; font-size: 14px }
+.duplicate-match :is(th, td) { padding: 9px 12px; vertical-align: top }
+.duplicate-match td:first-child { color: var(--muted) }
+.duplicate-match td:last-child { font-weight: 600 }
+@container page (width < 560px) {
+    .duplicate-match :is(th, td) { padding: 8px 5px; font-size: 13px }
+}
 .editor-body { margin-top: 26px }
 .editor fieldset { min-width: 0; padding: 0; border: 0; margin: 0 }
 .editor fieldset + fieldset { margin-top: 26px }
@@ -589,13 +615,45 @@ main:has(.single), dialog:has(.single) { max-width: 560px }
 .record-summary :is(dt,dd) { border-top: 1px solid var(--line); padding-block: 10px; margin: 0; white-space: pre-wrap }
 .record-summary dt { color: var(--muted); padding-right: 12px }
 .record-summary:empty { display: none }
+.editor .record-summary + .error, .editor-head + .error { margin-top: 16px }
+.delete-references { margin: 16px 0; font-size: 14px; overflow-wrap: anywhere }
+.delete-references h3, .reference-group h4 { display: flex; align-items: center; gap: 8px; margin: 0 }
+.delete-references h3 { font-size: 16px; margin-bottom: 10px }
+.delete-references :is(h3, h4) span {
+    padding: 1px 8px;
+    border-radius: var(--pill);
+    background: var(--hover);
+    color: var(--accent);
+    font-size: 13px;
+}
+.reference-list {
+    max-height: min(390px, calc(42dvh / var(--ui-scale)));
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--panel);
+    border-radius: var(--small);
+    border: 1px solid var(--line);
+    scroll-padding-top: 44px;
+}
+.reference-group h4 { padding: 9px 14px; background: var(--control); font-size: 14px }
+.reference-group a {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 16px;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--line);
+}
+.reference-group a span { color: var(--ink) }
+.reference-group a:is(:hover, :focus-visible) { background: var(--hover); text-decoration: none; outline-offset: -3px }
+.reference-group .button { margin: 8px auto; font-size: 13px; min-height: 34px; padding: 6px 12px }
 small { display: block; margin-top: 6px; color: var(--muted) }
 dialog {
     position: fixed;
     --blur: blur(8px) saturate(115%);
     --glass: light-dark(#eef5ffd9, #182739e6);
     width: min(94%, 780px);
-    max-height: 90dvh;
+    max-height: calc(90dvh / var(--ui-scale));
     padding: 0;
     border-radius: var(--round);
     color: inherit;
@@ -630,14 +688,83 @@ p.error { background: light-dark(#ffebee, #491d32) }
     .favorite:hover, .directory th button:hover, .table-link:hover { color: var(--accent) }
     .actions a:hover { text-decoration: underline }
 }
-button:not(:disabled):active, .button:active, nav a:active { transform: scale(.965) }
+/* Keep the whole picker clickable between pointer down and pointer up. */
+button:not(:disabled, .choice-trigger):active, .button:active, nav a:active { transform: scale(.965) }
+
+/* Data placeholders */
+.skeleton {
+    --bone: color-mix(in srgb, var(--subtle) 20%, var(--panel));
+    position: relative;
+    overflow: hidden;
+    pointer-events: none;
+}
+.skeleton i {
+    display: block;
+    height: 12px;
+    background: var(--bone);
+    border-radius: var(--pill);
+}
+@keyframes shimmer {
+    from { transform: translateX(-100%) }
+    to { transform: translateX(100%) }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .skeleton::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(105deg, transparent 30%, light-dark(#ffffff85, #c0dcff12) 50%, transparent 70%);
+        animation: shimmer 1.65s ease-in-out infinite;
+    }
+}
+.skeleton-table { border-radius: inherit; background: var(--panel) }
+.results:has(.skeleton-table) > :not(.skeleton) { visibility: hidden }
+.results > .skeleton-table:not(:only-child) { position: absolute; inset: 0; max-height: none }
+.skeleton-table > div, .skeleton-tree > div, .skeleton-more > div {
+    display: grid;
+    grid-template-columns: 7% 2fr 1.3fr 1fr 14%;
+    align-items: center;
+    gap: 5%;
+    padding: 0 18px;
+    height: 53px;
+    border-bottom: 1px solid var(--line);
+}
+.skeleton-table > div:first-child { background: var(--control); --bone: color-mix(in srgb, var(--subtle) 35%, var(--panel)) }
+.skeleton-table > div:nth-child(even) i:nth-child(2),
+.skeleton-table > div:nth-child(odd) i:nth-child(3),
+.skeleton-choices i:nth-child(even) { width: 68% }
+.skeleton-choices { padding: 0 10px }
+.skeleton-choices i { margin-block: 15px 28px; width: 88% }
+.skeleton-choices i:nth-child(3n) { width: 48% }
+.choice-popup:has(.skeleton-choices) .choice-status { padding: 0; position: absolute; clip-path: inset(50%) }
+.skeleton-editor { padding: var(--pad); border-radius: var(--round); background: var(--panel) }
+dialog:has(.skeleton-editor) { padding: var(--gap) }
+.skeleton-heading, .skeleton-actions { display: flex; align-items: center; gap: 12px }
+.skeleton-heading { margin-bottom: 24px }
+.skeleton-heading i:first-child { width: 38px; height: 38px; border-radius: var(--small) }
+.skeleton-heading i:last-child { width: min(60%, 215px); height: 19px }
+.skeleton-actions { justify-content: end; margin-top: 24px }
+.skeleton-actions i { width: 106px; height: 42px }
+.skeleton-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    gap: var(--gap);
+}
+.skeleton-fields i:first-child, .skeleton-values i:first-child {
+    width: 42%;
+    height: 10px;
+    margin-bottom: 9px;
+}
+.skeleton-fields i + i { height: 40px; border-radius: var(--small) }
+.skeleton-fields > div:nth-child(3n) i:first-child { width: 65% }
+
 @keyframes enter {
     from { opacity: .35; transform: translateY(6px) }
 }
 @media (prefers-reduced-motion: no-preference) {
     html { scroll-behavior: smooth }
     main { animation: enter .25s ease-out }
-    #detail .editor, .results > * { animation: enter .18s ease-out }
+    #detail .editor, .results > :not(.skeleton) { animation: enter .18s ease-out }
 }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; transform: none !important }
@@ -651,13 +778,13 @@ button:not(:disabled):active, .button:active, nav a:active { transform: scale(.9
     body::before { opacity: .25 }
 }
 
-@media (max-width: 1160px) {
-    :root { --width: 94%; --gap: 14px }
-    nav a { padding-inline: 14px }
+@container page (max-width: 1160px) {
+    body { --width: 94%; --gap: 14px }
+    nav a { padding-inline: 10px }
     .section-card { padding: 17px }
     .jump { top: 15px; right: 15px }
 }
-@media (max-width: 980px) {
+@container page (max-width: 980px) {
     .shell { grid-template-columns: auto 1fr auto }
     nav { justify-content: center }
     nav a { padding-inline: 10px; font-size: 14px; gap: 6px }
@@ -678,8 +805,11 @@ button:not(:disabled):active, .button:active, nav a:active { transform: scale(.9
     .actions a + a { margin-left: 5px }
     .scroll td.actions, .scroll th:last-child { min-width: 100px; padding-inline: 12px }
 }
-@media (max-width: 805px) {
-    :root { --width: calc(100% - 32px); --round: 20px; --head: 130px }
+@container page (805px < width <= 930px) or (600px < width <= 700px) {
+    nav a .icon { display: none }
+}
+@container page (max-width: 805px) {
+    body { --width: calc(100% - 32px); --round: 20px }
     .shell { padding: 9px 12px; border-radius: 25px; grid-template-columns: 1fr auto; margin-top: 12px; top: 8px }
     nav { grid-row: 2; grid-column: 1/-1 }
     nav a { padding: 8px 12px }
@@ -704,14 +834,18 @@ button:not(:disabled):active, .button:active, nav a:active { transform: scale(.9
     .badge .icon { width: 27px }
     .pager .status { order: 0 }
     .steps { margin-left: 0 }
-    .scroll { max-height: 60dvh }
+    .scroll, .skeleton-table { max-height: calc(60dvh / var(--ui-scale)) }
 }
-@media (max-width: 600px) {
-    :root { --gap: 12px }
+@container page (max-width: 600px) {
+    body { --gap: 12px }
+    .skeleton-table > div { grid-template-columns: 12% 1fr 22% }
+    .skeleton-table i:nth-child(n+4) { display: none }
     body::before { background-position: 64% top; background-size: auto, auto, 970px 100% }
     nav { gap: 0; justify-content: space-between }
-    nav a { flex-direction: column; font-size: 12px; gap: 3px; padding: 6px 12px; border-radius: 17px; flex: 1 0 auto }
-    .headline h1 { font-size: clamp(23px, 7vw, 32px) }
+    nav a { flex-direction: column; font-size: 12px; gap: 3px; padding: 6px 4px; border-radius: 17px; flex: 1 0 auto }
+    nav a:has(.nav-short) span:first-of-type { display: none }
+    .nav-short { display: inline }
+    .headline h1 { font-size: clamp(23px, 7cqw, 32px) }
     .section-card { padding: 14px }
     .section-card strong { font-size: 15px; margin-top: 8px; margin-bottom: auto }
     .caption { font-size: 13px }
@@ -744,13 +878,13 @@ button:not(:disabled):active, .button:active, nav a:active { transform: scale(.9
     .crumb a:not(:only-child) span { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%) }
     .scroll, .scroll:has(th:nth-child(8)) { scroll-padding-inline: 0 }
     .scroll th, .scroll td { padding: 10px; font-size: 14px }
-    .scroll td { max-width: min(340px, 76vw) }
+    .scroll td { max-width: min(340px, 76cqw) }
     .scroll :is(th, td):first-child { min-width: 62px }
     .scroll th:last-child { right: auto }
-    .scroll td:last-child { position: static }
+    .scroll td:last-child { position: relative }
 }
-@media (max-width: 390px) {
-    :root { --width: calc(100% - 20px); --gap: 9px; --pad: 14px }
+@container page (max-width: 390px) {
+    body { --width: calc(100% - 20px); --gap: 9px; --pad: 14px }
     .shell { padding: 8px }
     nav a { font-size: 11px; padding-inline: 5px }
     .catalog .segmented button { font-size: 12px; padding-inline: 2px }
